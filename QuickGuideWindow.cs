@@ -7,7 +7,7 @@ namespace TokuControl;
 
 internal sealed class QuickGuideWindow : Window
 {
-    internal enum Topic { Radar, Changes, Intel, Clock }
+    internal enum Topic { Radar, Changes, Intel, Clock, Monitors }
     readonly TabControl topics = new() { Background = Retro.Panel, BorderBrush = Retro.Border, Padding = new Thickness(12) };
 
     internal static Button Entry(Window owner, Topic topic)
@@ -56,6 +56,12 @@ internal sealed class QuickGuideWindow : Window
             ("01  一度だけ休憩する", "「clock module」で時計の表示を切り替えます。時計のホイールで分数を選んで START。途中でやめるときは RESET を押します。"),
             ("02  集中と休憩を繰り返す", "「20/5 ▶」で集中20分と休憩5分が交互に始まります。左上のテーマで「宵環曼荼羅」を選ぶと、休憩を完了した日ごとに絵が広がります。"),
             ("03  時計から根拠を見る", "テーマを「TRACE 端末」に切り替え、保護・自動起動・認証・通信の項目を押すと、Security Radar で最後に読み取った結果を開けます。"));
+
+        AddPage("下段パネル", "好きなモニターをONにする",
+            ("01  下段へ移動する", "メインの「+ monitor deck」で下段へ移動します。通信・プロセス・GPU・温度・端末・地球儀・配線を個別にON/OFFできます。「下段を表示」でまとめて切り替えられ、設定は次回起動にも引き継がれます。SYSTEM PULSEはそのまま使えます。"),
+            ("02  温度・ファン・電力を表示する", "別途LibreHardwareMonitorが必要です。Remote Web ServerのIPを127.0.0.1、ポートを8085に設定してRunをONにします。表示できるセンサーは機種により異なり、取得できない値は0に置き換えません。"),
+            ("03  画面内でPowerShellを使う", "端末をONにしてSTART POWERSHELLを押します。Ctrl+Cで中断、右クリックでコピー・貼り付け、exitまたはSTOPで終了できます。端末をOFFにすると実行中のコマンドも終了するため、確認が出ます。最小化や別の画面への移動では実行を続けます。"),
+            ("04  Globeで接続元の記録を見る", "地球儀をONにして「記録を読む」。Windowsが記録した受信遮断・ネットワークログオン失敗を表示します。「詳細 / 地域」で地理データを取得するとPC内で地域を照合でき、点や一覧から理由と時刻を確認できます。ログの読取権限がない場合は取得不可です。接続元を攻撃者と断定する表示ではありません。Pipesは装飾用です。"));
 
         var layout = new DockPanel();
         var heading = Retro.Label("TOKU CONTROL   /   使い方", Retro.Cyan, 18);

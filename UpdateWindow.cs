@@ -105,6 +105,7 @@ public sealed partial class ConsoleWindow
         updateWindow = new UpdateWindow(updates, settings, Save, () =>
         {
             if (outputBusy || driveBusy) throw new InvalidOperationException("音声・ドライブの操作が完了してから、もう一度Yesを押してください。");
+            if (monitorDeck.HasTerminal) throw new InvalidOperationException("下段の端末をSTOPで終了してから、もう一度Yesを押してください。");
             settings.Windows["main"] = WindowPlacement.Read(this);
             foreach (var window in modules.Values) settings.Windows[window.Key] = WindowPlacement.Read(window);
             var error = store.Save(settings);

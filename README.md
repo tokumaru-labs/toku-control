@@ -12,9 +12,43 @@ TOKU CONTROL puts playback volume, output switching, a digital clock, peak
 meters, and Windows system/display information into a compact local console.
 Blue title bars, green LCD digits and adjustable CRT effects are part of the interface.
 
-**[Version 0.4.1 for Windows](https://github.com/tokumaru-labs/toku-control/releases/tag/v0.4.1)** adds **このアプリについて** (About) beside the guide on the main console. It identifies Tokumaru Labs as the developer and links to the official website. From v0.3.0 or later, open **+ updates** and choose **YES / UPDATE**.
+**Version 0.5.0** adds a configurable **Monitor Deck** below the existing controls. SYSTEM PULSE stays in place. Once this version is published, users of v0.3.0 or later can update through **+ updates → YES / UPDATE**.
 
 Version 0.4.0 introduced Security Radar, local Defender history, optional Autorunsc comparisons, Intel Stream, detachable modules and three rest-clock themes with a 20/5 timer.
+
+### Choose the lower panels
+
+Open **+ monitor deck** or scroll below the main controls. Each panel has its own ON/OFF checkbox, and **下段を表示** switches the entire deck. Choices and CPU/RAM sorting are saved automatically. Network, processes and GPU start enabled; sensors, terminal, Globe and Pipes start disabled.
+
+| Panel | Display |
+| --- | --- |
+| Network | Receive/send rates and a rolling 120-second graph; sum of active non-loopback adapters, including virtual adapters. VPN traffic may appear on more than one adapter. |
+| Processes | Top five accessible processes, sorted by CPU or RAM. CPU is normalized to the whole PC; RAM is working set. |
+| GPU | Busiest GPU engine and dedicated/shared memory usage summed across adapters. Availability depends on the Windows graphics driver. Missing counters show N/A. |
+| Sensors | Temperature, fan RPM and power from an optional local LibreHardwareMonitor server. Missing sensors are not shown as zero. |
+| Terminal | Interactive Windows PowerShell with ANSI colors, scrollback, copy/paste, Ctrl+C and resizing. |
+| Globe | Incoming connection blocks and failed network logons from existing Windows Security records, with optional offline IP geolocation. |
+| Pipes | Decorative growing circuit animation; not connected to traffic or system metrics. |
+
+The performance metrics sample every two seconds (sensors every six). Globe reads records on request, with an optional 30-second refresh while its detail view is open. Disabled panels stop collecting and drawing. Minimizing the console or selecting another section pauses monitoring; returning establishes fresh counter baselines. The shell continues while minimized or viewing another section. Turning its panel or the entire deck OFF, or closing the app, asks before ending an open shell. Stop the shell before installing an update.
+
+For sensors, obtain [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) separately. In **Options → Remote Web Server**, select IP **127.0.0.1**, port **8085**, and enable **Run**. Toku Control only reads that fixed loopback endpoint. It does not install a hardware driver, change fan speeds or need administrator rights for this connection. Sensor availability and any privileges required by LibreHardwareMonitor depend on the hardware.
+
+Enable Terminal, then press **START POWERSHELL**. Saved visibility never starts a shell automatically. It opens in your home folder, without a PowerShell profile, with the same privileges as Toku Control. Use Quick Launch's administrator option for a separate elevated shell. Commands you type can modify files and access the network like normal PowerShell. OSC clipboard requests from command output are disabled; manual copy/paste remains available.
+
+![All seven lower panels, using simulated data](docs/monitor-deck.png)
+
+*Actual WPF layout; all values in this image are demonstration data and the shell has not been launched.*
+
+### Globe: inspect recorded connection sources
+
+Enable **Globe → 記録を読む**. It reads up to 1,000 existing Security events from the last 24 hours: inbound [connection blocks (5157)](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-5157) and [failed logons (4625)](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4625) of network types 3, 8 and 10. Ordinary connections, successful logons, outbound blocks and loopback addresses are excluded. A blocked connection or failed logon does **not** establish that its source is an attacker.
+
+Open **詳細 / 地域** and use **地理データを取得** once to download the free [DB-IP City Lite database](https://db-ip.com/db/download/ip-to-city-lite), about 60 MB compressed / 120 MB on disk. Downloading requires an explicit button and confirmation. All observed IP lookups then happen on this PC, with no IP-address upload or lookup API. Select a globe point or list item to see its IP, approximate country/city, count, timestamps and event record IDs. Private, reserved or unresolved addresses stay in the list without a fabricated point. Geolocation describes an approximate network location, not a person or street address.
+
+Security log access may require administrator rights or membership in Event Log Readers. Missing access is reported as unavailable. No records may mean auditing was disabled, records expired, or a router blocked the traffic before it reached Windows. The app does not enable auditing, change firewall rules or infer safety from an empty result. **30秒ごとに読む** enables refresh only for the open detail session; closing, hiding or disabling it stops this. Observations remain in memory only; the reusable public geolocation database is stored beside the app settings, outside `current/`.
+
+![Globe evidence view with clearly marked fictional records](docs/globe-evidence.png)
 
 ### Compare startup entries with Autorunsc
 
@@ -42,6 +76,7 @@ you trust; release assets include a SHA-256 checksum file.
 | Clock | LCD time/date, a 5-minute-step duration wheel, countdown bar and a growing Nemumaru hacker room. |
 | Audio meter | Endpoint peak levels, with stereo L/R where supported. This is a peak meter, not a spectrum analyzer or per-app mixer. |
 | System pulse | CPU/RAM history, system-drive capacity use, Windows/build, CPU, RAM, graphics and active monitor details. |
+| Monitor deck | Seven lower panels with individual and master visibility switches; selections persist. |
 | Modules | `SHOW ALL`, `GRID` and `RECALL` place the three equal-width modules in a vertical column to the right of the main window. |
 | CRT | Live scanlines, bloom, RGB edge, noise and vignette. `RAW` disables effects; `RESTORE` restores their defaults. |
 | Drives | Optical-drive eject; tray close only where supported by the hardware. |

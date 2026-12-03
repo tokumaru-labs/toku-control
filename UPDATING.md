@@ -39,6 +39,6 @@ downloads are **not** automatically applied at startup: each update needs Yes.
 
 The app saves settings before asking the updater to wait for a graceful exit.
 It refuses to restart while an audio-output or optical-drive operation is in
-flight. Preview and capture modes do not check for updates. Diagnostic logs stay
+flight or an embedded terminal session is open. Preview and capture modes do not check for updates. Diagnostic logs stay
 local. TLS and feed hashes protect transport/integrity; these unsigned releases
 do not claim publisher code-signature verification.
