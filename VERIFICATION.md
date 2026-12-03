@@ -3,7 +3,7 @@
 This project has automated checks plus local Windows desktop checks. Passing
 them is not a claim that every audio device, display layout or Windows build is supported.
 
-`verify.ps1` checks the PowerShell probe fixtures and the following ten desktop reports.
+`verify.ps1` checks the PowerShell probe fixtures and the following thirteen reports.
 
 1. Service checks: settings, bounded log, simulated audio, output-routing behavior and launcher requests/cancellation.
 2. Native UI capture: real audio/system reads without changing OS audio or drive state.
@@ -15,8 +15,15 @@ them is not a claim that every audio device, display layout or Windows build is 
 8. Security Radar: manual navigation, evidence and reference snapshots, Defender history and local Autorunsc CSV comparisons.
 9. Intel Stream: opt-in retrieval, fixture headlines, offline history and bookmarks.
 10. Rest clock: duration controls, themes, earned growth and the silent 20/5 timer.
+11. Monitor metrics: adapter resets/hotplug, elapsed-time rates, PID reuse, whole-PC CPU normalization, per-engine GPU aggregation, sensor JSON fixtures, old settings, native network/process/GPU reads and disabled collection.
+12. Monitor UI: each checkbox, master switch, persisted selections, pause while inactive, two window widths, actual WPF captures and a real isolated PowerShell command/Unicode/ANSI/Ctrl+C/resize/stop/restart/exit check. Shell testing requires both `--preview --data-dir ... --monitor-check-dir ...` and `--terminal-smoke`; preview alone never starts it.
+13. Globe: incoming/outgoing direction, failed/successful/network/local logon filtering, IPv4-mapped IPv6, private/reserved exclusions, deduplication, unavailable coordinates, XML bounds and native log access. UI checks use visibly marked fictional records. `--globe-self-test --globe-download-check --data-dir <isolated-folder> --result <file>` additionally downloads the official public database and tests offline decoding of a public test address. It never uploads collected addresses.
 
-For a 0.4.0 release, use the public 0.3.0 user ZIP as the input to
+The local standard-user test reported Security log access denied. Parsing was verified with event fixtures; this does not claim that actual incoming attacks were observed. The optional live database download and local lookup passed with DB-IP City Lite's December 2026 database.
+
+Sensor parsing is tested against the upstream `/data.json` shape; this is not a claim that every hardware sensor or a physical fan was tested. GPU availability depends on the driver. Captures under `artifacts/` may contain local process/user information and are not published. `docs/monitor-deck.png` contains only simulated data.
+
+For a 0.5.0 release, use the public 0.4.1 user ZIP as the input to
 `verify-update.ps1`. Run against the final local candidate feed in an empty
 test directory and check the resulting version, native restart and retained settings.
 

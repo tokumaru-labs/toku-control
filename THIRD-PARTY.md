@@ -35,6 +35,21 @@ Upstream build-tool vendor notices are preserved as
 binary described there is shipped in this Windows portable package.
 Source: https://github.com/velopack/velopack/tree/92d6a1c91716729d449034df5c50307dcce39493
 
+The embedded terminal uses **VirtualTerminal / VirtualTerminal.WPF 1.12.0**
+(Apache-2.0), copyright 2026 Rkitav Tim4ik. The unmodified upstream license is
+included as `runtime-license/VIRTUALTERMINAL-LICENSE.txt`.
+Matching package source: https://github.com/Rikitav/VirtualTerminal/tree/2862b34381b0f042b3252ac50b38e6a2f0e794a0
+The ConPTY session adapter and ambient monitor drawings are original project code.
+LibreHardwareMonitor is an optional external data provider, not a bundled dependency.
+
+Offline IP lookup uses **MaxMind.Db 5.3.0** (Apache-2.0), copyright MaxMind, Inc.
+The upstream license is in `runtime-license/MAXMIND-DB-LICENSE.txt`.
+Source: https://github.com/maxmind/MaxMind-DB-Reader-dotnet/tree/7e583101526e0d9511583b37a0696884371fce95
+The optional **DB-IP City Lite** database is downloaded separately on request,
+under CC BY 4.0. IP Geolocation by [DB-IP](https://db-ip.com/db/download/ip-to-city-lite).
+[Database license](https://creativecommons.org/licenses/by/4.0/).
+The database is not bundled in application packages; the Globe view displays attribution.
+
 The application uses installed Windows fonts; it does not distribute font files.
 The original icon and CRT shader sources are in `Assets/`. User-supplied design
 reference images and private development captures are not part of this repository.

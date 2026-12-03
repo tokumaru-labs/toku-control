@@ -23,6 +23,8 @@ public static class Program
         Velopack.VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
         if (args.Contains("--radar-self-test") || args.Contains("--radar-live-check")) return SecurityRadarChecks.RunCli(args, args.Contains("--radar-live-check"));
         if (args.Contains("--self-test")) return Checks.Run(args);
+        if (args.Contains("--monitor-self-test")) return MonitorChecks.Run(args);
+        if (args.Contains("--globe-self-test")) return GlobeChecks.Run(args);
         bool preview = args.Contains("--preview");
         string? Option(string name) { var i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         var crtCheck = Option("--crt-check-dir");
@@ -39,14 +41,17 @@ public static class Program
         if (intelCheck != null && (!preview || string.IsNullOrWhiteSpace(Option("--data-dir")))) return 2;
         var clockCheck = Option("--clock-check-dir");
         if (clockCheck != null && (!preview || string.IsNullOrWhiteSpace(Option("--data-dir")))) return 2;
+        var monitorCheck = Option("--monitor-check-dir");
+        if (monitorCheck != null && (!preview || string.IsNullOrWhiteSpace(Option("--data-dir")))) return 2;
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         Retro.Install(app);
         var data = Option("--data-dir") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TokumaruLabs", "TokuControl");
         var clockTime = clockCheck == null ? null : new RestCheckTime();
         var store = new SettingsStore(clockCheck == null ? data : Path.Combine(data, "clock-check-" + Guid.NewGuid().ToString("N")));
-        var main = new ConsoleWindow(store, preview, clockCheck == null && intelCheck == null && !args.Any(arg => arg is "--capture-dir" or "--module-check-dir" or "--crt-check-dir" or "--layout-check-dir" or "--gallery-dir" or "--update-check-dir" or "--radar-check-dir"), clockTime);
+        var main = new ConsoleWindow(store, preview, monitorCheck == null && clockCheck == null && intelCheck == null && !args.Any(arg => arg is "--capture-dir" or "--module-check-dir" or "--crt-check-dir" or "--layout-check-dir" or "--gallery-dir" or "--update-check-dir" or "--radar-check-dir"), clockTime);
         app.MainWindow = main;
         if (clockCheck != null) main.Loaded += async (_, _) => await main.CheckRestClock(clockCheck, clockTime!);
+        if (monitorCheck != null) main.Loaded += async (_, _) => await main.CheckMonitors(monitorCheck, args.Contains("--terminal-smoke"));
         var qa = Option("--capture-dir");
         if (qa != null) main.Loaded += async (_, _) => await main.CaptureChecks(qa);
         var moduleCheck = Option("--module-check-dir");
@@ -88,6 +93,9 @@ public sealed partial class ConsoleWindow : RetroWindow
     TextBlock? crtStateLabel;
     bool syncingCrtControls;
     readonly Grid board = new();
+    readonly MonitorDeck monitorDeck;
+    readonly ScrollViewer boardScroll;
+    bool monitorCloseReady, monitorClosing;
     readonly TextBlock topTime = Retro.Label("", Retro.Green, 11);
     readonly TextBlock audioValue = Retro.Label("---%", Retro.Green, 24);
     readonly TextBlock audioStatus = Retro.Label("READING DEFAULT OUTPUT", Retro.Dim, 10);
@@ -139,7 +147,7 @@ public sealed partial class ConsoleWindow : RetroWindow
         DockPanel.SetDock(headerGrid, Dock.Top); Layout.Children.Add(headerGrid);
         if (preview)
         {
-            var notice = Retro.Label("PREVIEW / SIMULATED AUDIO -- OS CONTROL NOT CONNECTED", Retro.Amber, 12);
+            var notice = Retro.Label("PREVIEW / SIMULATED AUDIO & MONITORS", Retro.Amber, 12);
             DockPanel.SetDock(notice, Dock.Top); Layout.Children.Add(notice);
         }
         var logPanel = BuildLog(); DockPanel.SetDock(logPanel, Dock.Bottom); Layout.Children.Add(logPanel);
@@ -149,13 +157,22 @@ public sealed partial class ConsoleWindow : RetroWindow
         board.ColumnDefinitions.Add(new ColumnDefinition()); board.ColumnDefinitions.Add(new ColumnDefinition()); board.ColumnDefinitions.Add(new ColumnDefinition());
         board.RowDefinitions.Add(new RowDefinition { Height = new GridLength(242) }); board.RowDefinitions.Add(new RowDefinition { Height = new GridLength(203) });
         board.MinWidth = 810;
+        board.Width = 810;
         AddPanel("devices", "DRIVE CONTROL", BuildDrive(), 0, 0);
         AddPanel("audio", "AUDIO CONTROL", BuildAudio(), 0, 1);
         AddPanel("tools", "LOCAL TOOLS", BuildTools(), 0, 2);
         AddPanel("system", "SYSTEM PULSE", BuildSystem(), 1, 0);
         AddPanel("launcher", "QUICK LAUNCH", BuildLaunch(), 1, 1);
         AddPanel("modules", "MODULE CONTROL", BuildModules(), 1, 2);
+        board.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        monitorDeck = new(settings, preview, Save, store.DirectoryPath);
+        Grid.SetRow(monitorDeck, 2); Grid.SetColumnSpan(monitorDeck, 3); board.Children.Add(monitorDeck);
         var scroll = new ScrollViewer { Content = board, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        boardScroll = scroll;
+        scroll.ScrollChanged += (_, e) =>
+        {
+            if (e.ViewportWidthChange != 0) board.Width = Math.Max(board.MinWidth, scroll.ViewportWidth);
+        };
         Grid.SetColumn(scroll, 1); middle.Children.Add(scroll); Layout.Children.Add(middle);
         Footer.Text = "READY.     LOCAL ONLY                        CRT: ON / SOUND: OFF";
         AddHandler(Mouse.MouseEnterEvent, new MouseEventHandler((_, e) => Hint(e.OriginalSource as DependencyObject)), true);
@@ -179,16 +196,24 @@ public sealed partial class ConsoleWindow : RetroWindow
         };
         slowTimer.Tick += (_, _) => Tick(); audioTimer.Tick += (_, _) => { if (AudioVisible()) SyncAudio(); };
         peakTimer.Tick += (_, _) => UpdatePeaks();
+        StateChanged += (_, _) => monitorDeck.SetActive(WindowState != WindowState.Minimized);
         crtSaveTimer.Tick += (_, _) => CommitCrtChanges();
-        Closing += (_, e) =>
+        Closing += async (_, e) =>
         {
             if (outputBusy) { e.Cancel = true; closeAfterSwitch = true; Footer.Text = "WAIT / FINISHING OUTPUT SWITCH"; return; }
             if (shuttingDown) return;
-            if (!rest.PrepareToExit() && MessageBox.Show(this,
-                "完了した休憩を保存できません。未保存のまま終了しますか？\n「いいえ」で時計に戻り、再保存できます。",
-                "ねむまる / 未保存の休憩", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (!monitorCloseReady)
             {
-                e.Cancel = true; ShowModule("clock"); Tick(); return;
+                e.Cancel = true;
+                if (monitorClosing || !monitorDeck.ConfirmTerminalStop()) return;
+                if (!rest.PrepareToExit() && MessageBox.Show(this,
+                    "完了した休憩を保存できません。未保存のまま終了しますか？\n「いいえ」で時計に戻り、再保存できます。",
+                    "ねむまる / 未保存の休憩", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                { ShowModule("clock"); Tick(); return; }
+                monitorClosing = true; IsEnabled = false;
+                await monitorDeck.DisposeAsync();
+                monitorCloseReady = true; monitorClosing = false;
+                _ = Dispatcher.BeginInvoke(Close); return;
             }
             shuttingDown = true;
             groupDrag?.Dispose(); groupDrag = null;
@@ -217,7 +242,7 @@ public sealed partial class ConsoleWindow : RetroWindow
     Border BuildNavigation()
     {
         var p = new StackPanel { Margin = new Thickness(4) };
-        foreach (var (key, name) in new[] { ("local", "local options"), ("devices", "devices"), ("audio", "audio"), ("clock", "clock module"), ("system", "system pulse"), ("security", "security radar"), ("intel", "intel stream"), ("launcher", "launcher"), ("modules", "modules"), ("tools", "local tools"), ("settings", "CRT settings"), ("updates", "updates") })
+        foreach (var (key, name) in new[] { ("local", "local options"), ("devices", "devices"), ("audio", "audio"), ("clock", "clock module"), ("system", "system pulse"), ("monitors", "monitor deck"), ("security", "security radar"), ("intel", "intel stream"), ("launcher", "launcher"), ("modules", "modules"), ("tools", "local tools"), ("settings", "CRT settings"), ("updates", "updates") })
         {
             var b = key switch
             {
@@ -235,11 +260,14 @@ public sealed partial class ConsoleWindow : RetroWindow
     }
     void SelectSection(string key)
     {
+        if (key == "monitors") { SelectSection("local"); monitorDeck.BringIntoView(); return; }
         if (key == "security") { ShowSecurityRadar(); return; }
         if (key == "intel") { ShowIntelStream(); return; }
         if (key == "updates") { ShowUpdates(); return; }
         if (key == "modules" && section == key) key = "local";
         section = key;
+        monitorDeck.Visibility = key == "local" ? Visibility.Visible : Visibility.Collapsed;
+        if (key == "local") boardScroll.ScrollToTop();
         foreach (var entry in nav) entry.Value.Background = entry.Key == key ? Retro.Title : Retro.Background;
         foreach (var entry in panels)
         {

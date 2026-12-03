@@ -11,6 +11,9 @@ function Run-Check([string[]]$Arguments) {
 }
 # Native mode reads audio/system data only. Simulated mode tests writes against its own backend.
 Run-Check @('--self-test', '--result', ('"' + (Join-Path $tokuResults 'service-checks.json') + '"'))
+Run-Check @('--monitor-self-test', '--result', ('"' + (Join-Path $tokuResults 'monitor-metrics.json') + '"'))
+Run-Check @('--globe-self-test', '--result', ('"' + (Join-Path $tokuResults 'globe-checks.json') + '"'))
+Run-Check @('--preview', '--data-dir', ('"' + (Join-Path $tokuResults 'monitor-state') + '"'), '--monitor-check-dir', ('"' + (Join-Path $tokuResults 'monitors') + '"'), '--terminal-smoke')
 Run-Check @('--data-dir', ('"' + (Join-Path $tokuResults 'native-state') + '"'), '--capture-dir', ('"' + (Join-Path $tokuResults 'native') + '"'))
 Run-Check @('--preview', '--data-dir', ('"' + (Join-Path $tokuResults 'preview-state') + '"'), '--capture-dir', ('"' + (Join-Path $tokuResults 'preview') + '"'))
 Run-Check @('--preview', '--data-dir', ('"' + (Join-Path $tokuResults 'module-state') + '"'), '--module-check-dir', ('"' + (Join-Path $tokuResults 'modules') + '"'))
@@ -20,7 +23,7 @@ Run-Check @('--preview', '--data-dir', ('"' + (Join-Path $tokuResults 'update-st
 Run-Check @('--preview', '--data-dir', ('"' + (Join-Path $tokuResults 'radar-state') + '"'), '--radar-check-dir', ('"' + (Join-Path $tokuResults 'radar') + '"'))
 Run-Check @('--preview', '--data-dir', ('"' + (Join-Path $tokuResults 'intel-state') + '"'), '--intel-check-dir', ('"' + (Join-Path $tokuResults 'intel') + '"'))
 Run-Check @('--preview', '--data-dir', ('"' + (Join-Path $tokuResults 'clock-state') + '"'), '--clock-check-dir', ('"' + (Join-Path $tokuResults 'clock') + '"'))
-foreach ($tokuReport in @('service-checks.json', 'native\ui-checks.json', 'preview\ui-checks.json', 'modules\module-checks.json', 'crt\crt-checks.json', 'layout\layout-checks.json', 'updates\update-ui-checks.json', 'radar\radar-ui-checks.json', 'intel\intel-checks.json', 'clock\clock-checks.json')) {
+foreach ($tokuReport in @('service-checks.json', 'monitor-metrics.json', 'globe-checks.json', 'monitors\monitor-checks.json', 'native\ui-checks.json', 'preview\ui-checks.json', 'modules\module-checks.json', 'crt\crt-checks.json', 'layout\layout-checks.json', 'updates\update-ui-checks.json', 'radar\radar-ui-checks.json', 'intel\intel-checks.json', 'clock\clock-checks.json')) {
     $tokuResult = Get-Content -LiteralPath (Join-Path $tokuResults $tokuReport) -Raw | ConvertFrom-Json
     if ($tokuResult.passed -ne $true) { throw "Failed report: $tokuReport" }
 }

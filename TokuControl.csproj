@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>TokuControl</AssemblyName>
-    <Version>0.4.1</Version>
+    <Version>0.5.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\TokuControl.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -30,9 +30,13 @@
     <Content Include="runtime-license\DOTNET-MIT-LICENSE.txt;runtime-license\WINDOWS-DESKTOP-LICENSE.txt;runtime-license\WINDOWS-SDK-LICENSE.html;runtime-license\NETCORE-THIRD-PARTY-NOTICES.txt" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="docs\*.png" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="docs\SECURITY-RADAR.md" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="runtime-license\VIRTUALTERMINAL-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="runtime-license\MAXMIND-DB-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="runtime-license\VELOPACK-LICENSE.txt;runtime-license\VELOPACK-THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="MaxMind.Db" Version="5.3.0" />
     <PackageReference Include="Velopack" Version="1.2.161" />
+    <PackageReference Include="VirtualTerminal.WPF" Version="1.12.0" />
   </ItemGroup>
 </Project>

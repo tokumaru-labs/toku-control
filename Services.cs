@@ -209,6 +209,7 @@ public static class OpticalDrives
 public record WindowPosition(double X, double Y, bool Pin, double? Width = null, double? Height = null);
 public sealed class Settings
 {
+    public MonitorOptions Monitors { get; set; } = new();
     public bool CheckUpdatesOnStartup { get; set; } = true;
     public bool ClockMandala { get; set; }
     public bool ClockCodeMotion { get; set; } = true;
@@ -223,6 +224,7 @@ public sealed class Settings
     public Dictionary<string, WindowPosition> Windows { get; set; } = new();
     public void Normalize()
     {
+        Monitors ??= new();
         double Clean(double value, double min, double max, double fallback) => double.IsFinite(value) ? Math.Clamp(value, min, max) : fallback;
         Scanline = Clean(Scanline, 0, .18, .08); Bloom = Clean(Bloom, 0, .5, .22);
         Noise = Clean(Noise, 0, .08, .025); Rgb = Clean(Rgb, 0, .5, .25);

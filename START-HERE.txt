@@ -1,4 +1,4 @@
-TOKU CONTROL v0.4.1 - Tokumaru Labs
+TOKU CONTROL v0.5.0 - Tokumaru Labs
 
 Extract the entire ZIP into a new folder, then run the TOP-LEVEL TokuControl.exe.
 Keep Update.exe, current/ and all other extracted files together.
@@ -8,6 +8,19 @@ New version available > YES / UPDATE downloads, verifies, updates and restarts.
 LATER skips it. + updates provides manual checking and a startup-check switch.
 Updating from 0.2.3 or older requires this one manual ZIP replacement first.
 Settings are preserved. Personal files must stay outside current/.
+
++ monitor deck opens the lower panels. Each checkbox is ON/OFF; choices are saved.
+Network, processes and GPU start ON. Sensors, terminal, globe and pipes start OFF.
+SYSTEM PULSE remains unchanged. Use START POWERSHELL to explicitly launch the terminal.
+STOP / exit closes it; an open shell must be stopped before installing an update.
+Sensors require a separately running LibreHardwareMonitor server on 127.0.0.1:8085.
+下段の各パネルは個別ON/OFFでき、次回にも引き継がれます。
+温度・ファン・電力は別途LibreHardwareMonitorとの連携が必要です。
+Globe: 記録を読む → 詳細 / 地域。受信遮断・ログオン失敗の接続元を表示します。
+地域表示には「地理データを取得」（約60MB）が必要です。IP照合はPC内だけで行います。
+Windowsログを読めない場合は管理者としての起動など、ログの読み取り権限が必要です。
+記録の存在は攻撃者の特定、記録がないことは安全の証明にはなりません。
+Pipesは装飾用で、初期設定はOFFです。
 
 Read current/README.md or current/README.ja.md for controls and limitations.
 From 0.3.0 use + updates > YES / UPDATE.

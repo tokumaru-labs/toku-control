@@ -10,7 +10,7 @@ $tokuToolVersion = & $Vpk --help
 if ($LASTEXITCODE -ne 0 -or ($tokuToolVersion -join "`n") -notmatch 'Velopack CLI 1\.2\.161,') { throw 'Use vpk 1.2.161, matching the pinned application dependency.' }
 & (Join-Path $PSScriptRoot 'build.ps1') -Dotnet $Dotnet -Destination $tokuPublish
 if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
-foreach ($tokuRequired in @('TokuControl.exe', 'TokuControl.dll', 'Velopack.dll', 'LICENSE', 'LICENSE-NET-EXCEPTION', 'LICENSE.txt', 'ThirdPartyNotices.txt', 'THIRD-PARTY.md', 'START-HERE.txt', 'runtime-license\VELOPACK-LICENSE.txt', 'docs\overview.png', 'docs\system.png')) {
+foreach ($tokuRequired in @('TokuControl.exe', 'TokuControl.dll', 'Velopack.dll', 'VirtualTerminal.dll', 'VirtualTerminal.WPF.dll', 'MaxMind.Db.dll', 'LICENSE', 'LICENSE-NET-EXCEPTION', 'LICENSE.txt', 'ThirdPartyNotices.txt', 'THIRD-PARTY.md', 'START-HERE.txt', 'runtime-license\VELOPACK-LICENSE.txt', 'runtime-license\VIRTUALTERMINAL-LICENSE.txt', 'runtime-license\MAXMIND-DB-LICENSE.txt', 'docs\overview.png', 'docs\system.png', 'docs\monitor-deck.png', 'docs\globe-evidence.png')) {
     if (-not (Test-Path -LiteralPath (Join-Path $tokuPublish $tokuRequired) -PathType Leaf)) { throw "Missing release file: $tokuRequired" }
 }
 $tokuUnexpected = @(Get-ChildItem -LiteralPath $tokuPublish -Recurse -File | Where-Object { $_.Extension -in @('.pdb', '.log') -or $_.Name -eq 'settings.json' })

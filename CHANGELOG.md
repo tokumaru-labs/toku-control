@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 - 2026-12-03
+
+- A lower Monitor Deck adds network history, top processes, GPU engine/memory monitoring, optional local temperature/fan/power sensors, an interactive PowerShell terminal, a wireframe globe and a circuit animation. Existing SYSTEM PULSE remains available.
+- Individual and master switches persist. Disabled/minimized/hidden monitoring stops; active shell sessions survive minimizing or navigation and require confirmation before closing.
+- The terminal uses Windows ConPTY and VirtualTerminal 1.12.0. It starts only on an explicit button press, supports ANSI/Unicode, Ctrl+C, copy/paste and resizing, and blocks automatic OSC clipboard access.
+- Added counter reset/PID reuse/GPU aggregation fixtures, native metric reads, WPF toggle/persistence/layout checks and a real PowerShell lifecycle check. Sensors use an optional LibreHardwareMonitor loopback connection; unsupported data stays unavailable.
+- Globe maps existing inbound connection blocks and failed network logons, with IP, count, reason, time and record IDs. A separately downloaded DB-IP City Lite database provides offline approximate locations; observed IPs are never sent to a geolocation service. Missing access and absent evidence remain explicit. Pipes stays decorative and OFF by default.
+
 ## 0.4.1 - 2026-11-24
 
 - The main console's About window (このアプリについて) identifies Tokumaru Labs as the developer, shows the application version and GPL-3.0-only license, and links to the official website.
