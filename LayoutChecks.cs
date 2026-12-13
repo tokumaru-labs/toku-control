@@ -17,7 +17,7 @@ public sealed partial class ConsoleWindow
         try
         {
             await Task.Delay(400);
-            void Click(string name) => Descendants<Button>(Layout).First(b => AutomationProperties.GetName(b) == name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            void Click(string name) => Descendants<Button>(Layout).First(b => AutomationProperties.GetAutomationId(b) == name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Rect[] Bounds() => new[] { WindowPlacement.NativeBounds(this) }.Concat(new[] { "clock", "meter", "crt" }.Select(k => WindowPlacement.NativeBounds(modules[k]))).ToArray();
             bool Separate() => Bounds().SelectMany((a, i) => Bounds().Skip(i + 1).Select(b => !a.IntersectsWith(b))).All(v => v);
             bool RectangleOutline(Rect[] r) => r.Skip(1).All(w => w.X == r[1].X && w.Width == r[1].Width)
@@ -55,6 +55,29 @@ public sealed partial class ConsoleWindow
             Width = 800; Height = 600; WindowPlacement.Place(this, savedMain);
             modules["crt"].Close(); ShowModule("crt", false); await Task.Delay(150);
             checks["savedSizesRestoreRectangle"] = Bounds().SequenceEqual(savedFrames) && RectangleOutline(Bounds());
+            var savedConsole = new WindowPosition(31, 15, false, 1280, 1032);
+            var clamped = new Rect(31, 0, 1280, 1032);
+            var docked = new WindowPosition(1323, 239, true, 420, 182);
+            var parked = new WindowPosition(2050, 720, false, 420, 182);
+            checks["clampedMainRestoresAttachedMeter"] =
+                ModuleLayout.Restore(savedConsole, docked, clamped, 1) == (docked with { Y = 224 });
+            checks["clampedMainLeavesParkedMeterInPlace"] =
+                ModuleLayout.Restore(savedConsole, parked, clamped, 1) == parked;
+            checks["dockedMeterOnScaledMonitor"] =
+                ModuleLayout.Restore(savedConsole with { Scale = 1 }, docked, new Rect(0, 0, 1920, 1548), 1.5)
+                    == (docked with { X = 1938, Y = 336 });
+            checks["savedDockDoesNotChangeOnSameScreen"] =
+                ModuleLayout.Restore(savedConsole, docked, new Rect(31, 15, 1280, 1032), 1) == docked;
+            var mixedMain = new WindowPosition(0, 0, false, 1080, 740, 1.5);
+            var mixedFrame = new Rect(0, 0, 1620, 1110);
+            var leftClock = new WindowPosition(-438, 0, false, 420, 212, 1);
+            var topMeter = new WindowPosition(0, -200, true, 420, 182, 1);
+            checks["mixedDpiLeftClockKeepsItsOwnWidth"] =
+                ModuleLayout.Restore(mixedMain, leftClock, mixedFrame, 1.5) == leftClock;
+            checks["mixedDpiTopMeterKeepsItsOwnHeight"] =
+                ModuleLayout.Restore(mixedMain, topMeter, mixedFrame, 1.5) == topMeter;
+            checks["mixedDpiShiftKeepsLeftGutter"] =
+                ModuleLayout.Restore(mixedMain, leftClock, new Rect(12, 0, 1620, 1110), 1.5) == (leftClock with { X = -426 });
             CheckGroupDrag(checks);
             (string Key, Size Size)[] sizes = [("clock", new(420, 212)), ("meter", new(420, 182)), ("crt", new(420, 430))];
             void Scenario(string name, Rect area, double scale, string mode)

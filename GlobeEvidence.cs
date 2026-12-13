@@ -46,13 +46,13 @@ internal static class GlobeEvidence
                 }
                 catch (Exception ex) when (ex is XmlException or FormatException or InvalidDataException) { partial = true; }
             }
-            return new(events, partial ? "直近24時間 / 上限・読取不能部分あり" : "直近24時間 / 取得時点の記録", true, partial);
+            return new(events, partial ? UiLang.T("直近24時間 / 上限・読取不能部分あり", "Last 24h / limits reached or unreadable entries") : UiLang.T("直近24時間 / 取得時点の記録", "Last 24h / snapshot"), true, partial);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
-        catch (OperationCanceledException) { return new(events, "取得時間の上限 / 一部のみ", true, true); }
-        catch (UnauthorizedAccessException) { return new([], "Securityログの読取権限がありません。管理者として起動すると取得できる場合があります。", false); }
+        catch (OperationCanceledException) { return new(events, UiLang.T("取得時間の上限 / 一部のみ", "Time limit / partial results"), true, true); }
+        catch (UnauthorizedAccessException) { return new([], UiLang.T("Securityログの読取権限がありません。管理者として起動すると取得できる場合があります。", "No permission to read the Security log. Running as administrator may allow access."), false); }
         catch (Exception ex) when (ex is EventLogException or NetworkInformationException)
-        { return new(events, "ログを取得できません / " + ex.GetType().Name, events.Count > 0, true); }
+        { return new(events, UiLang.T("ログを取得できません / ", "Could not read the log / ") + ex.GetType().Name, events.Count > 0, true); }
     }
     internal static GlobeEvent? Parse(string xml, IReadOnlySet<string>? localAddresses = null)
     {
@@ -68,12 +68,12 @@ internal static class GlobeEvidence
         string address, reason, detail;
         if (id == 4625 && Get("LogonType") is "3" or "8" or "10")
         {
-            address = Get("IpAddress"); reason = "ログオン失敗 (4625)";
+            address = Get("IpAddress"); reason = UiLang.T("ログオン失敗 (4625)", "Failed logon (4625)");
             detail = "Logon type " + Get("LogonType") + " / Status " + Get("Status") + " / Substatus " + Get("SubStatus");
         }
         else if (id == 5157 && Get("Direction") == "%%14592")
         {
-            address = Get("SourceAddress"); reason = "受信接続を遮断 (5157)";
+            address = Get("SourceAddress"); reason = UiLang.T("受信接続を遮断 (5157)", "Inbound connection blocked (5157)");
             string remotePort = Get("SourcePort"), localPort = Get("DestPort");
             if (localAddresses != null)
             {

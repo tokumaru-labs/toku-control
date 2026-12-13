@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\AppUpdates.cs" Link="AppUpdates.cs" />
+    <Compile Include="..\..\UiLang.cs" Link="UiLang.cs" />
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 </Project>

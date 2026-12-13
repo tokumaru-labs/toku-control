@@ -20,7 +20,7 @@ internal sealed class IntelWindow : RetroWindow
     readonly IIntelReader reader;
     internal readonly IntelLibrary Library;
     readonly bool demo;
-    internal readonly CheckBox Online = Check("オンライン取得");
+    internal readonly CheckBox Online = Check(UiLang.T("オンライン取得", "Online"));
     internal readonly Dictionary<IntelSource, CheckBox> Choices = [];
     readonly Dictionary<IntelSource, TextBlock> states = [];
     readonly Dictionary<IntelSource, Request> active = [];
@@ -56,7 +56,7 @@ internal sealed class IntelWindow : RetroWindow
     internal Task WhenIdle() => Task.WhenAll(active.Values.Select(w => w.Task).ToArray());
     internal static CheckBox Check(string name) => new() { Content = name, Foreground = Retro.Text, Margin = new Thickness(5, 4, 8, 4), VerticalContentAlignment = VerticalAlignment.Center };
 
-    public IntelWindow(IIntelReader reader, IntelLibrary library, bool demo = false) : base("intel", "TOKU INTEL STREAM / 情報収集", 840, 640, true)
+    public IntelWindow(IIntelReader reader, IntelLibrary library, bool demo = false) : base("intel", UiLang.T("TOKU INTEL STREAM / 情報収集", "TOKU INTEL STREAM / NEWS"), 840, 640, true)
     {
         this.reader = reader; Library = library; this.demo = demo;
         MinWidth = 560; MinHeight = 440; Width = Math.Min(840, SystemParameters.WorkArea.Width); Height = Math.Min(640, SystemParameters.WorkArea.Height);
@@ -69,15 +69,15 @@ internal sealed class IntelWindow : RetroWindow
         }
         var sourceStatus = new WrapPanel();
         foreach (var s in sources) { states[s] = Retro.Label("", Retro.Dim, 11); sourceStatus.Children.Add(states[s]); State(s, "OFF"); }
-        var header = Retro.Col(Retro.Label(demo ? "PREVIEW / 架空記事・通信なし" : "INTEL STREAM / 外部ニュース", demo ? Retro.Amber : Retro.Green, 16),
-            Retro.Label("情報源を選び「オンライン取得」をON。公開配信のみ取得し、このPCの診断情報は送りません。", Retro.Text),
+        var header = Retro.Col(Retro.Label(demo ? UiLang.T("PREVIEW / 架空記事・通信なし", "PREVIEW / Sample articles · Offline") : UiLang.T("INTEL STREAM / 外部ニュース", "INTEL STREAM / External news"), demo ? Retro.Amber : Retro.Green, 16),
+            Retro.Label(UiLang.T("情報源を選び「オンライン取得」をON。公開配信のみ取得し、このPCの診断情報は送りません。", "Select sources and turn on Online. Only public feeds are read. Diagnostics stay on this PC."), Retro.Text),
             selectors, sourceStatus);
         header.Margin = new Thickness(8, 4, 8, 0); DockPanel.SetDock(header, Dock.Top); Layout.Children.Add(header);
-        Stream = Retro.Button("STREAM", "選択した配信の流れる見出し", () => Switch(View.Stream));
-        Cache = Retro.Button("CACHE / 履歴", "取得済みの見出しをオフラインで読む", () => Switch(View.Cache));
-        Saved = Retro.Button("★ あとで読む", "保存した記事をオフラインで読む", () => Switch(View.Saved));
-        Pause = Retro.Button("Ⅱ 一時停止", "取得は継続し、見出しの流れだけ停止・再開", () => { Paused = !Paused; if (!Paused) Advance(); Controls(); });
-        Refresh = Retro.Button("更新", "選んだ配信だけ再取得（最短1分間隔）", () => { foreach (var s in sources.Where(Allowed)) Start(s, true); });
+        Stream = Retro.Button("STREAM", UiLang.T("選択した配信の流れる見出し", "Follow headlines from selected feeds"), () => Switch(View.Stream));
+        Cache = Retro.Button(UiLang.T("CACHE / 履歴", "CACHE / History"), UiLang.T("取得済みの見出しをオフラインで読む", "Read cached headlines offline"), () => Switch(View.Cache));
+        Saved = Retro.Button(UiLang.T("★ あとで読む", "★ Read later"), UiLang.T("保存した記事をオフラインで読む", "Read saved articles offline"), () => Switch(View.Saved));
+        Pause = Retro.Button(UiLang.T("Ⅱ 一時停止", "Ⅱ Pause"), UiLang.T("取得は継続し、見出しの流れだけ停止・再開", "Pause or resume scrolling while feeds continue to update"), () => { Paused = !Paused; if (!Paused) Advance(); Controls(); });
+        Refresh = Retro.Button(UiLang.T("更新", "Refresh"), UiLang.T("選んだ配信だけ再取得（最短1分間隔）", "Refresh selected feeds at most once per minute"), () => { foreach (var s in sources.Where(Allowed)) Start(s, true); });
         var toolbar = new WrapPanel { Margin = new Thickness(6, 3, 6, 0) };
         foreach (var b in new[] { Stream, Cache, Saved, Pause, Refresh, QuickGuideWindow.Entry(this, QuickGuideWindow.Topic.Intel) }) toolbar.Children.Add(b);
         DockPanel.SetDock(toolbar, Dock.Top); Layout.Children.Add(toolbar);
@@ -87,9 +87,9 @@ internal sealed class IntelWindow : RetroWindow
         body.RowDefinitions.Add(new() { Height = new GridLength(1.3, GridUnitType.Star) });
         body.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
         body.Children.Add(new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
-        Original = Retro.Button("原文を開く ↗", "選んだHTTPSリンクを既定ブラウザーで開く", () => Open(selected?.Url));
-        Discussion = Retro.Button("HNの議論 ↗", "Hacker Newsの投稿をブラウザーで開く", () => Open(selected?.Discussion));
-        Bookmark = Retro.Button("☆ 保存", "この見出しとリンクをあとで読む", () =>
+        Original = Retro.Button(UiLang.T("原文を開く ↗", "Open article ↗"), UiLang.T("選んだHTTPSリンクを既定ブラウザーで開く", "Open this HTTPS link in your default browser"), () => Open(selected?.Url));
+        Discussion = Retro.Button(UiLang.T("HNの議論 ↗", "HN discussion ↗"), UiLang.T("Hacker Newsの投稿をブラウザーで開く", "Open the Hacker News post in your browser"), () => Open(selected?.Discussion));
+        Bookmark = Retro.Button(UiLang.T("☆ 保存", "☆ Save"), UiLang.T("この見出しとリンクをあとで読む", "Save this headline and link for later"), () =>
         {
             if (selected == null) return; Library.ToggleSaved(selected);
             if (view == View.Saved && !Library.Saved.Any(a => a.Key == selected.Key)) selected = null;
@@ -146,7 +146,7 @@ internal sealed class IntelWindow : RetroWindow
     void ChangeSource(IntelSource s)
     {
         if (Allowed(s)) Start(s, true);
-        else { Cancel(s); ClearStream(s); State(s, Online.IsChecked == true ? "対象外" : "OFF"); }
+        else { Cancel(s); ClearStream(s); State(s, Online.IsChecked == true ? UiLang.T("対象外", "Excluded") : "OFF"); }
         DisplayRows(); Detail(); Controls();
     }
     void Start(IntelSource s, bool manual)
@@ -155,11 +155,11 @@ internal sealed class IntelWindow : RetroWindow
         var now = DateTimeOffset.UtcNow;
         if (attempted.TryGetValue(s, out var last) && now - last < TimeSpan.FromMinutes(manual ? 1 : 15))
         {
-            if (manual) { State(s, lastResult.GetValueOrDefault(s, "中止") + " / 手動更新は " + last.AddMinutes(1).ToLocalTime().ToString("HH:mm:ss") + " 以降"); QueueSnapshot(s); }
+            if (manual) { State(s, lastResult.GetValueOrDefault(s, UiLang.T("中止", "Stopped")) + UiLang.T(" / 手動更新は ", " / Next refresh at ") + last.AddMinutes(1).ToLocalTime().ToString("HH:mm:ss") + UiLang.T(" 以降", "")); QueueSnapshot(s); }
             return;
         }
         attempted[s] = now; var req = new Request(); active[s] = req;
-        State(s, "取得中…"); req.Task = Fetch(s, req);
+        State(s, UiLang.T("取得中…", "Fetching…")); req.Task = Fetch(s, req);
     }
     async Task Fetch(IntelSource s, Request req)
     {
@@ -170,14 +170,14 @@ internal sealed class IntelWindow : RetroWindow
             req.Stop.Token.ThrowIfCancellationRequested();
             if (!Current()) return;
             Library.Store(s, batch);
-            State(s, lastResult[s] = $"{batch.Items.Length}件 {DateTime.Now:HH:mm} {batch.Warning}"); QueueSnapshot(s);
+            State(s, lastResult[s] = (UiLang.En ? $"{batch.Items.Length} items {DateTime.Now:HH:mm} {batch.Warning}" : $"{batch.Items.Length}件 {DateTime.Now:HH:mm} {batch.Warning}")); QueueSnapshot(s);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             if (!Current()) return;
-            var reason = ex switch { OperationCanceledException => "タイムアウト", HttpRequestException { StatusCode: { } code } => "HTTP " + (int)code,
-                HttpRequestException => "接続不可", _ => "形式・読取エラー" };
-            State(s, lastResult[s] = "取得失敗: " + reason + (Library.Feeds.TryGetValue(s, out var snap) ? " / 前回 " + snap.Fetched.ToLocalTime().ToString("MM/dd HH:mm") : " / 履歴なし"));
+            var reason = ex switch { OperationCanceledException => UiLang.T("タイムアウト", "Timeout"), HttpRequestException { StatusCode: { } code } => "HTTP " + (int)code,
+                HttpRequestException => UiLang.T("接続不可", "Offline"), _ => UiLang.T("形式・読取エラー", "Format or read error") };
+            State(s, lastResult[s] = UiLang.T("取得失敗: ", "Failed: ") + reason + (Library.Feeds.TryGetValue(s, out var snap) ? UiLang.T(" / 前回 ", " / Last: ") + snap.Fetched.ToLocalTime().ToString("MM/dd HH:mm") : UiLang.T(" / 履歴なし", " / No history")));
             QueueSnapshot(s);
         }
         finally
@@ -215,10 +215,10 @@ internal sealed class IntelWindow : RetroWindow
     void Switch(View choice) { view = choice; selected = null; Paused = choice != View.Stream; DisplayRows(); Detail(); Controls(); }
     Button ArticleButton(IntelArticle a)
     {
-        var b = Retro.Button(a.Title, "止めて読む / " + a.Url, () => SelectArticle(a));
+        var b = Retro.Button(a.Title, UiLang.T("止めて読む / ", "Pause and read / ") + a.Url, () => SelectArticle(a));
         var color = a.Source switch { IntelSource.JpCert => Retro.Green, IntelSource.HuggingFace => Retro.Brush("#C7ADFF"), _ => Retro.Amber };
         b.Content = Retro.Col(Retro.Label($"[{IntelFeeds.Short(a.Source)}]  {a.Title}", color, 13),
-            Retro.Label($"{a.Topic}   /   {IntelFeeds.Name(a.Source)}   /   {Stamp(a)}", Retro.Text, 11));
+            Retro.Label($"{TopicLabel(a)}   /   {IntelFeeds.Name(a.Source)}   /   {Stamp(a)}", Retro.Text, 11));
         b.Tag = a.Key; b.Template = ArticleTemplate; b.Margin = new Thickness(2, 1, 2, 1);
         b.BorderBrush = a.Key == selected?.Key ? Retro.Cyan : Retro.Brush("#24354F");
         return b;
@@ -230,10 +230,17 @@ internal sealed class IntelWindow : RetroWindow
             _ => Library.Feeds.Values.SelectMany(s => s.Articles).OrderByDescending(a => a.Date) };
         foreach (var a in articles) rows.Children.Add(ArticleButton(a));
         if (rows.Children.Count == 0) rows.Children.Add(Retro.Label(view == View.Stream
-            ? Online.IsChecked == true ? "選んだ配信の見出しを待っています。取得状況は上部に表示されます。" : "INTEL INPUT OFF / 情報源とオンライン取得をチェック。以前の記事は CACHE から。"
-            : view == View.Saved ? "保存した記事はまだありません。" : "この端末に取得履歴はまだありません。", Retro.Dim, 13));
+            ? Online.IsChecked == true ? UiLang.T("選んだ配信の見出しを待っています。取得状況は上部に表示されます。", "Waiting for headlines. See the feed status above.") : UiLang.T("INTEL INPUT OFF / 情報源とオンライン取得をチェック。以前の記事は CACHE から。", "OFFLINE / Select sources and turn on Online. Open CACHE for earlier articles.")
+            : view == View.Saved ? UiLang.T("保存した記事はまだありません。", "No saved articles yet.") : UiLang.T("この端末に取得履歴はまだありません。", "No feed history on this device yet."), Retro.Dim, 13));
     }
-    static string Stamp(IntelArticle a) => IntelFeeds.DateKind(a.Source) + ": " + (a.Date?.ToLocalTime().ToString("yyyy-MM-dd HH:mm zzz") ?? "日時不明");
+    // The source topic is also used for sorting and cache serialization.
+    static string TopicLabel(IntelArticle article) => (UiLang.En, article.Topic) switch
+    {
+        (true, "技術・話題") => "Technology",
+        (true, "AI / 開発") => "AI / Development",
+        (_, var topic) => topic
+    };
+    static string Stamp(IntelArticle a) => IntelFeeds.DateKind(a.Source) + ": " + (a.Date?.ToLocalTime().ToString("yyyy-MM-dd HH:mm zzz") ?? UiLang.T("日時不明", "Unknown date"));
     internal void SelectArticle(IntelArticle a)
     {
         selected = a; Paused = true; Detail(); Controls();
@@ -241,15 +248,15 @@ internal sealed class IntelWindow : RetroWindow
     }
     void Detail()
     {
-        var a = selected; headline.Text = a?.Title ?? "行を選ぶと停止し、記事の出典を確認できます。";
+        var a = selected; headline.Text = a?.Title ?? UiLang.T("行を選ぶと停止し、記事の出典を確認できます。", "Select a row to pause and inspect the source.");
         Original.IsEnabled = !demo && a != null; Discussion.IsEnabled = !demo; Discussion.Visibility = a?.Discussion != null && a.Discussion != a.Url ? Visibility.Visible : Visibility.Collapsed;
-        Original.Content = a != null && a.Url == a.Discussion ? "HN投稿を開く ↗" : "原文を開く ↗";
-        Bookmark.IsEnabled = a != null; Bookmark.Content = a != null && Library.Saved.Any(b => b.Key == a.Key) ? "★ 保存を解除" : "☆ あとで読む";
-        string note = a?.Source switch { IntelSource.HackerNews => "コミュニティで話題の投稿。投稿日時は原著の公開日時とは限りません。",
-            IntelSource.JpCert => "注意喚起・週報。該当製品とバージョンは原文で確認。この記事だけでPCへの影響は判断できません。",
-            _ => "モデル・研究・開発についてのブログ。作者による発表やコミュニティ投稿を含みます。" };
-        evidence.Text = a == null ? "外部記事の紹介です。このPCの診断結果ではありません。" :
-            $"{IntelFeeds.Name(a.Source)}   /   {Stamp(a)}\n{a.Topic}（見出しによる分類）   /   {note}\nリンク先: {a.Url}";
+        Original.Content = a != null && a.Url == a.Discussion ? UiLang.T("HN投稿を開く ↗", "Open HN post ↗") : UiLang.T("原文を開く ↗", "Open article ↗");
+        Bookmark.IsEnabled = a != null; Bookmark.Content = a != null && Library.Saved.Any(b => b.Key == a.Key) ? UiLang.T("★ 保存を解除", "★ Remove") : UiLang.T("☆ あとで読む", "☆ Read later");
+        string note = a?.Source switch { IntelSource.HackerNews => UiLang.T("コミュニティで話題の投稿。投稿日時は原著の公開日時とは限りません。", "Community post. Its date may differ from the original publication date."),
+            IntelSource.JpCert => UiLang.T("注意喚起・週報。該当製品とバージョンは原文で確認。この記事だけでPCへの影響は判断できません。", "Alerts and weekly reports. Check the original for affected products and versions. A report alone cannot establish impact on this PC."),
+            _ => UiLang.T("モデル・研究・開発についてのブログ。作者による発表やコミュニティ投稿を含みます。", "Models, research and development. Includes announcements and community posts.") };
+        evidence.Text = a == null ? UiLang.T("外部記事の紹介です。このPCの診断結果ではありません。", "External news. These articles do not diagnose this PC.") :
+            (UiLang.En ? $"{IntelFeeds.Name(a.Source)}   /   {Stamp(a)}\n{TopicLabel(a)} (based on headline)   /   {note}\nLink: {a.Url}" : $"{IntelFeeds.Name(a.Source)}   /   {Stamp(a)}\n{a.Topic}（見出しによる分類）   /   {note}\nリンク先: {a.Url}");
     }
     void Controls()
     {
@@ -258,20 +265,20 @@ internal sealed class IntelWindow : RetroWindow
         Cache.BorderBrush = view == View.Cache ? Retro.Cyan : Retro.Border;
         Saved.BorderBrush = view == View.Saved ? Retro.Cyan : Retro.Border;
         Refresh.IsEnabled = on && sources.Any(Allowed); Pause.IsEnabled = on && view == View.Stream;
-        Pause.Content = Paused ? "▶ 流れを再開" : "Ⅱ 一時停止";
+        Pause.Content = Paused ? UiLang.T("▶ 流れを再開", "▶ Resume") : UiLang.T("Ⅱ 一時停止", "Ⅱ Pause");
         bar.Text = view switch
         {
-            View.Cache => "CACHE / 最後に取得できた見出し · " + string.Join("  ", Library.Feeds.Select(f => IntelFeeds.Short(f.Key) + " " + f.Value.Fetched.ToLocalTime().ToString("MM/dd HH:mm"))),
-            View.Saved => $"READ LATER / {Library.Saved.Count} 件 · 保存するのは見出しとリンクのみ",
-            _ => !on ? "OFFLINE / このモードからの通信なし" : !sources.Any(Allowed) ? "情報源を1つ以上チェックしてください" : $"{(Paused ? "PAUSED" : "STREAM")} / 表示 {shown.Count}件 · 待機 {pending.Values.Sum(q => q.Count)}件"
+            View.Cache => UiLang.T("CACHE / 最後に取得できた見出し · ", "CACHE / Last successful fetch · ") + string.Join("  ", Library.Feeds.Select(f => IntelFeeds.Short(f.Key) + " " + f.Value.Fetched.ToLocalTime().ToString("MM/dd HH:mm"))),
+            View.Saved => (UiLang.En ? $"READ LATER / {Library.Saved.Count} saved · Headlines and links only" : $"READ LATER / {Library.Saved.Count} 件 · 保存するのは見出しとリンクのみ"),
+            _ => !on ? UiLang.T("OFFLINE / このモードからの通信なし", "OFFLINE / No network requests in this mode") : !sources.Any(Allowed) ? UiLang.T("情報源を1つ以上チェックしてください", "Select at least one source") : (UiLang.En ? $"{(Paused ? "PAUSED" : "STREAM")} / Showing {shown.Count} · Queued {pending.Values.Sum(q => q.Count)}" : $"{(Paused ? "PAUSED" : "STREAM")} / 表示 {shown.Count}件 · 待機 {pending.Values.Sum(q => q.Count)}件")
         };
-        Footer.Text = Library.Warning ?? (demo ? "PREVIEW / 通信なし" : "外部ニュース / 選択中のみ15分ごとに取得 · 端末ログ送信なし");
+        Footer.Text = Library.Warning ?? (demo ? UiLang.T("PREVIEW / 通信なし", "PREVIEW / Offline") : UiLang.T("外部ニュース / 選択中のみ15分ごとに取得 · 端末ログ送信なし", "External news / Refreshes every 15 min while selected · No device logs sent"));
     }
     void Open(string? link)
     {
         if (demo || IntelFeeds.WebLink(link) is not { } uri) return;
         try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
-        catch (Exception ex) { Footer.Text = "ブラウザーで開けません / " + ex.GetType().Name; }
+        catch (Exception ex) { Footer.Text = UiLang.T("ブラウザーで開けません / ", "Could not open browser / ") + ex.GetType().Name; }
     }
 }
 
@@ -295,5 +302,5 @@ public sealed partial class ConsoleWindow
 internal sealed class IntelPreviewReader : IIntelReader
 {
     public Task<IntelBatch> ReadAsync(IntelSource s, CancellationToken token) => Task.FromResult(new IntelBatch([
-        new(s, "DEMO / " + IntelFeeds.Name(s) + " の架空の見出し", "https://example.org/?demo=" + s, DateTimeOffset.UnixEpoch)]));
+        new(s, "DEMO / " + IntelFeeds.Name(s) + UiLang.T(" の架空の見出し", " sample headline"), "https://example.org/?demo=" + s, DateTimeOffset.UnixEpoch)]));
 }

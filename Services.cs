@@ -206,9 +206,11 @@ public static class OpticalDrives
 }
 
 // Size is in WPF device-independent pixels; positions remain native pixels.
-public record WindowPosition(double X, double Y, bool Pin, double? Width = null, double? Height = null);
+public record WindowPosition(double X, double Y, bool Pin, double? Width = null, double? Height = null, double? Scale = null);
 public sealed class Settings
 {
+    public string Language { get; set; } = "ja";
+    public List<string> FileFavorites { get; set; } = [];
     public MonitorOptions Monitors { get; set; } = new();
     public bool CheckUpdatesOnStartup { get; set; } = true;
     public bool ClockMandala { get; set; }
@@ -224,7 +226,10 @@ public sealed class Settings
     public Dictionary<string, WindowPosition> Windows { get; set; } = new();
     public void Normalize()
     {
+        if (Language is not ("ja" or "en")) Language = "ja";
         Monitors ??= new();
+        FileFavorites = (FileFavorites ?? []).Where(p => !string.IsNullOrWhiteSpace(p) && Path.IsPathFullyQualified(p))
+            .Distinct(StringComparer.OrdinalIgnoreCase).Take(32).ToList();
         double Clean(double value, double min, double max, double fallback) => double.IsFinite(value) ? Math.Clamp(value, min, max) : fallback;
         Scanline = Clean(Scanline, 0, .18, .08); Bloom = Clean(Bloom, 0, .5, .22);
         Noise = Clean(Noise, 0, .08, .025); Rgb = Clean(Rgb, 0, .5, .25);

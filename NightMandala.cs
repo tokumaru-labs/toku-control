@@ -21,7 +21,7 @@ internal sealed class NightMandala : FrameworkElement
         return image;
     }
 
-    public NightMandala() => ToolTip = "宵環曼荼羅 · 休憩した日ごとに彩色が広がります。\n原画：Twenty-three Deity Nairatma Mandala（1375年頃）\nCleveland Museum of Art 1993.4 · CC0";
+    public NightMandala() => ToolTip = UiLang.T("宵環曼荼羅 · 休憩した日ごとに彩色が広がります。\n原画：Twenty-three Deity Nairatma Mandala（1375年頃）\nCleveland Museum of Art 1993.4 · CC0", "Mandala · Colors spread each day you finish a break.\nArtwork: Twenty-three Deity Nairatma Mandala (c. 1375)\nCleveland Museum of Art 1993.4 · CC0");
 
     public void SetDays(int value)
     {

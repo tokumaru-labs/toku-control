@@ -12,9 +12,27 @@ TOKU CONTROL puts playback volume, output switching, a digital clock, peak
 meters, and Windows system/display information into a compact local console.
 Blue title bars, green LCD digits and adjustable CRT effects are part of the interface.
 
-**Version 0.5.0** adds a configurable **Monitor Deck** below the existing controls. SYSTEM PULSE stays in place. Once this version is published, users of v0.3.0 or later can update through **+ updates → YES / UPDATE**.
+**Display language** — Click **日本語 / EN** at the top of the console and choose **English** or **日本語**. Choose **今すぐ再起動** (Restart now) or **次回起動時** (Next launch). Japanese is the initial language. Your choice is saved locally. When a timer, terminal or file operation is active, save the preference for the next launch. File names, feed content, system messages and diagnostic logs keep their original text.
+
+**Version 0.6.0** adds **FILE DECK** and restores the positions of the clock and audio meter on startup. From v0.3.0 onward, select **+ updates → CHECK NOW → YES / UPDATE**.
 
 Version 0.4.0 introduced Security Radar, local Defender history, optional Autorunsc comparisons, Intel Stream, detachable modules and three rest-clock themes with a 20/5 timer.
+
+### FILE DECK
+
+![FILE DECK with two folders of sample files](docs/file-deck.png)
+
+Open **QUICK LAUNCH → FILE DECK** or **+ file deck** to show or restore the same window, or start with `--file-deck`. Choose one, two or four panes.
+Tab changes the active pane. In four-pane mode click the route (e.g. **A → B**) to cycle destinations.
+Use Ctrl+L for the address, Ctrl+F to filter names in the current folder, Ctrl+R to refresh,
+Ctrl+T/W for tabs and the star to toggle a locally stored favorite. The dropdown lists drives and favorites.
+
+F2 renames, F3 previews images or text (including Markdown), F5 copies, F6 moves, F7 creates a folder,
+and Delete requests recycling on fixed drives. Cancel any Windows warning about permanent deletion.
+Double-click or press Enter to open common images, PDFs, plain text, audio and video directly in the default viewer. The app asks before launching other formats, including executables, scripts and shortcuts. Windows prompts still apply.
+**>_ PS** opens a separate Windows PowerShell at the current location. Preview mode disables external launches and writes.
+Hidden and system entries are not listed but are included in folder copies. Existing targets are never merged or overwritten.
+Use Explorer for cross-drive moves or copying trees with reparse points. An interrupted batch can leave completed or partial copies.
 
 ### Choose the lower panels
 
@@ -93,6 +111,7 @@ means visible. Reopening restores the module's position and pin. Click `+ module
 again to return to the main dashboard.
 Dragging the main title bar moves only visible, normal modules that overlap the console
 or lie alongside one of its edges within the 12-DIP layout gap at drag start.
+On first run, the clock and meter stack beside the console if space permits. Releasing a module title drag saves its position immediately. GRID realigns all three modules, including CRT settings.
 A detached module stays put. Move it back beside the console to reattach it for
 the next drag. `P` / `PIN` keeps a module on top.
 

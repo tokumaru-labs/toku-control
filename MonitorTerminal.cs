@@ -109,7 +109,7 @@ internal sealed class LocalShellSession : TerminalSession
     {
         if (ended || stopping != null) return;
         if (bytes.Length > 65536 || !inputQueue.Writer.TryWrite(bytes.ToArray()))
-            Notice?.Invoke("入力待ちです。貼り付けは64 KiB以内に分けてください。");
+            Notice?.Invoke(UiLang.T("入力待ちです。貼り付けは64 KiB以内に分けてください。", "Input pending. Paste no more than 64 KiB at a time."));
     }
     public override void Resize(ushort columns, ushort rows, bool pushScrollback = false)
     {
@@ -155,7 +155,7 @@ internal sealed class LocalShellSession : TerminalSession
 internal sealed class MonitorTerminal : Grid
 {
     readonly bool preview;
-    readonly TextBlock status = Retro.Label("STOPPED / 起動ボタンで開始", Retro.Dim, 10);
+    readonly TextBlock status = Retro.Label(UiLang.T("STOPPED / 起動ボタンで開始", "STOPPED / Press Start"), Retro.Dim, 10);
     readonly Grid screen = new() { Height = 235, Margin = new Thickness(3) };
     readonly Button start, stop;
     TerminalControl? terminal;
@@ -168,28 +168,28 @@ internal sealed class MonitorTerminal : Grid
     {
         this.preview = preview;
         RowDefinitions.Add(new() { Height = GridLength.Auto }); RowDefinitions.Add(new()); RowDefinitions.Add(new() { Height = GridLength.Auto });
-        start = Retro.Button("START POWERSHELL", "アプリと同じ権限でPowerShellを画面内に起動", () => Start());
-        stop = Retro.Button("STOP", "端末と実行中のコマンドを終了", async () => { if (ConfirmStop()) await StopAsync(); });
+        start = Retro.Button("START POWERSHELL", UiLang.T("アプリと同じ権限でPowerShellを画面内に起動", "Start PowerShell here with the same privileges as the app"), () => Start());
+        stop = Retro.Button("STOP", UiLang.T("端末と実行中のコマンドを終了", "Stop the terminal and any running commands"), async () => { if (ConfirmStop()) await StopAsync(); });
         stop.IsEnabled = false;
         Children.Add(Retro.Row(start, stop, status));
         Grid.SetRow(screen, 1); Children.Add(screen);
         ShowPlaceholder();
-        var hint = Retro.Label("Ctrl+C: 中断   右クリック: コピー／貼付   exit: 終了   管理者起動は QUICK LAUNCH から", Retro.Dim, 10);
+        var hint = Retro.Label(UiLang.T("Ctrl+C: 中断   右クリック: コピー／貼付   exit: 終了   管理者起動は QUICK LAUNCH から", "Ctrl+C: Interrupt   Right-click: Copy/Paste   exit: Quit   For admin, use QUICK LAUNCH"), Retro.Dim, 10);
         Grid.SetRow(hint, 2); Children.Add(hint);
     }
     void ShowPlaceholder()
     {
         screen.Children.Clear();
-        screen.Children.Add(Retro.Label(preview ? "PREVIEW / SHELL NOT STARTED\n\nPS C:\\Users\\User> Get-Date\n\nLOCAL POWERSHELL / ANSI / INTERACTIVE" : "PS >\n\nここでPowerShellを操作できます。\n表示をONにするだけでは、端末は起動しません。", Retro.Green, 12));
+        screen.Children.Add(Retro.Label(preview ? "PREVIEW / SHELL NOT STARTED\n\nPS C:\\Users\\User> Get-Date\n\nLOCAL POWERSHELL / ANSI / INTERACTIVE" : UiLang.T("PS >\n\nここでPowerShellを操作できます。\n表示をONにするだけでは、端末は起動しません。", "PS >\n\nRun PowerShell here.\nShowing this panel does not start a shell."), Retro.Green, 12));
     }
     internal void Start(bool test = false)
     {
-        if (HasSession || (preview && !test)) { if (preview) status.Text = "PREVIEW / 起動しません"; return; }
+        if (HasSession || (preview && !test)) { if (preview) status.Text = UiLang.T("PREVIEW / 起動しません", "PREVIEW / Shell disabled"); return; }
         try
         {
             session = new();
             var owned = session;
-            owned.Disconnected += (_, _) => Dispatcher.BeginInvoke(() => { if (session == owned) { status.Text = "EXITED / 終了しました"; _ = StopAsync(); } });
+            owned.Disconnected += (_, _) => Dispatcher.BeginInvoke(() => { if (session == owned) { status.Text = UiLang.T("EXITED / 終了しました", "EXITED"); _ = StopAsync(); } });
             owned.Notice += message => Dispatcher.BeginInvoke(() => { if (session == owned) status.Text = message; });
             terminal = new TerminalControl
             {
@@ -203,17 +203,17 @@ internal sealed class MonitorTerminal : Grid
             // Configure fonts after the fallback list, so the renderer rebuilds its glyph cache.
             terminal.FontFamily = new FontFamily("Consolas"); terminal.FontSize = 13;
             var menu = new ContextMenu();
-            menu.Items.Add(new MenuItem { Header = "コピー", Command = TerminalControl.CopyCommand, CommandTarget = terminal });
-            menu.Items.Add(new MenuItem { Header = "貼り付け", Command = TerminalControl.PasteCommand, CommandTarget = terminal });
+            menu.Items.Add(new MenuItem { Header = UiLang.T("コピー", "Copy"), Command = TerminalControl.CopyCommand, CommandTarget = terminal });
+            menu.Items.Add(new MenuItem { Header = UiLang.T("貼り付け", "Paste"), Command = TerminalControl.PasteCommand, CommandTarget = terminal });
             terminal.ContextMenu = menu;
             screen.Children.Clear(); screen.Children.Add(terminal); terminal.Focus();
-            start.IsEnabled = false; stop.IsEnabled = true; status.Text = "LOCAL POWERSHELL / アプリと同じ権限";
+            start.IsEnabled = false; stop.IsEnabled = true; status.Text = UiLang.T("LOCAL POWERSHELL / アプリと同じ権限", "LOCAL POWERSHELL / App privileges");
         }
         catch (Exception ex) when (ex is Win32Exception or IOException or InvalidOperationException or NotSupportedException)
-        { status.Text = "起動できません / " + ex.GetType().Name; _ = StopAsync(); }
+        { status.Text = UiLang.T("起動できません / ", "Could not start / ") + ex.GetType().Name; _ = StopAsync(); }
     }
     public bool ConfirmStop() => !HasSession || MessageBox.Show(Window.GetWindow(this),
-        "端末と実行中のコマンドを終了しますか？", "TOKU CONTROL / TERMINAL", MessageBoxButton.YesNo,
+        UiLang.T("端末と実行中のコマンドを終了しますか？", "Stop the terminal and any running commands?"), "TOKU CONTROL / TERMINAL", MessageBoxButton.YesNo,
         MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
     public Task StopAsync() => stopping ? stopOperation : stopOperation = StopCoreAsync();
     async Task StopCoreAsync()
@@ -222,7 +222,7 @@ internal sealed class MonitorTerminal : Grid
         if (terminal != null) { terminal.Session = null; screen.Children.Clear(); terminal.Dispose(); terminal = null; }
         start.IsEnabled = false; stop.IsEnabled = false;
         try { if (old != null) await old.StopAsync(); }
-        finally { stopping = false; start.IsEnabled = true; status.Text = "STOPPED / 起動ボタンで開始"; ShowPlaceholder(); }
+        finally { stopping = false; start.IsEnabled = true; status.Text = UiLang.T("STOPPED / 起動ボタンで開始", "STOPPED / Press Start"); ShowPlaceholder(); }
     }
     public void SetActive(bool active)
     {

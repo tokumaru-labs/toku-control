@@ -1,4 +1,7 @@
-TOKU CONTROL v0.5.0 - Tokumaru Labs
+TOKU CONTROL v0.6.0 - Tokumaru Labs
+
+日本語 / EN → English → 今すぐ再起動 (Restart now) or 次回起動時 (Next launch).
+上部の「日本語 / EN」で表示言語を選べます。初期設定は日本語です。
 
 Extract the entire ZIP into a new folder, then run the TOP-LEVEL TokuControl.exe.
 Keep Update.exe, current/ and all other extracted files together.
@@ -8,6 +11,15 @@ New version available > YES / UPDATE downloads, verifies, updates and restarts.
 LATER skips it. + updates provides manual checking and a startup-check switch.
 Updating from 0.2.3 or older requires this one manual ZIP replacement first.
 Settings are preserved. Personal files must stay outside current/.
+
+Open QUICK LAUNCH > FILE DECK or + file deck. Select 1, 2 or 4 panes.
+Tab switches panes. F3 previews images and text. F5 copies and F6 moves to the
+indicated pane. Check the destination first. Existing names are never overwritten.
+Drag Clock or Audio Meter by its title bar to save its position. Attach it to
+the main window to move both together.
+QUICK LAUNCH の FILE DECK からファイラーを開けます。Tab で操作ペインを切り替えます。
+F3 でプレビュー、F5 でコピー、F6 で移動します。操作前に画面上部の転送先を確認してください。
+時計やメーターはタイトルバーをドラッグすると位置が保存され、本体に付けると一緒に動きます。
 
 + monitor deck opens the lower panels. Each checkbox is ON/OFF; choices are saved.
 Network, processes and GPU start ON. Sensors, terminal, globe and pipes start OFF.

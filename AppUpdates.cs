@@ -117,10 +117,10 @@ internal sealed class UpdateSession(IAppUpdateBackend? backend)
     public void Stop() { stopped = true; Cancel(); }
     static string ErrorMessage(Exception error) => error switch
     {
-        Velopack.Exceptions.ChecksumFailedException => "ファイルの検証に失敗しました。更新せず、現在のバージョンを保持しました。",
-        UnauthorizedAccessException => "書き込みできません。アプリのフォルダーの権限を確認してください。",
-        HttpRequestException or TaskCanceledException or TimeoutException => "更新を取得できませんでした。接続を確認し、後でもう一度お試しください。",
+        Velopack.Exceptions.ChecksumFailedException => UiLang.T("ファイルの検証に失敗しました。更新せず、現在のバージョンを保持しました。", "The file failed verification. The current version was kept."),
+        UnauthorizedAccessException => UiLang.T("書き込みできません。アプリのフォルダーの権限を確認してください。", "Cannot write to the app folder. Check its permissions."),
+        HttpRequestException or TaskCanceledException or TimeoutException => UiLang.T("更新を取得できませんでした。接続を確認し、後でもう一度お試しください。", "Could not fetch the update. Check your connection and try again later."),
         InvalidOperationException => error.Message,
-        _ => "更新できませんでした。現在のバージョンを続けて使えます。 / " + error.GetType().Name
+        _ => UiLang.T("更新できませんでした。現在のバージョンを続けて使えます。 / ", "Update failed. You can keep using this version. / ") + error.GetType().Name
     };
 }

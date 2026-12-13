@@ -32,7 +32,7 @@ internal sealed class IntelFeeds : IIntelReader
     internal const string JpUrl = "https://www.jpcert.or.jp/rss/jpcert.rdf", HfUrl = "https://huggingface.co/blog/feed.xml";
     public static string Name(IntelSource source) => source switch { IntelSource.HackerNews => "Hacker News", IntelSource.JpCert => "JPCERT/CC", IntelSource.HuggingFace => "Hugging Face Blog", _ => throw new ArgumentOutOfRangeException(nameof(source)) };
     public static string Short(IntelSource source) => source switch { IntelSource.HackerNews => "HN", IntelSource.JpCert => "SEC", _ => "AI" };
-    public static string DateKind(IntelSource source) => source switch { IntelSource.HackerNews => "HN投稿", IntelSource.JpCert => "配信・更新", _ => "公開" };
+    public static string DateKind(IntelSource source) => source switch { IntelSource.HackerNews => UiLang.T("HN投稿", "HN post"), IntelSource.JpCert => UiLang.T("配信・更新", "Published or updated"), _ => UiLang.T("公開", "Published") };
     public static string Topic(string title)
     {
         bool Has(params string[] words) => words.Any(s => title.Contains(s, StringComparison.OrdinalIgnoreCase));
@@ -53,13 +53,13 @@ internal sealed class IntelFeeds : IIntelReader
         req.Headers.UserAgent.ParseAdd("TokuControl-IntelStream/1.0");
         using var response = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        if (response.Content.Headers.ContentLength > limit) throw new InvalidDataException("配信サイズが上限を超えました");
+        if (response.Content.Headers.ContentLength > limit) throw new InvalidDataException(UiLang.T("配信サイズが上限を超えました", "Feed size limit exceeded"));
         using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
         using var bytes = new MemoryStream(); var buffer = new byte[16384];
         int n;
         while ((n = await stream.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
         {
-            if (bytes.Length + n > limit) throw new InvalidDataException("配信サイズが上限を超えました");
+            if (bytes.Length + n > limit) throw new InvalidDataException(UiLang.T("配信サイズが上限を超えました", "Feed size limit exceeded"));
             bytes.Write(buffer, 0, n);
         }
         return bytes.ToArray();
@@ -85,8 +85,8 @@ internal sealed class IntelFeeds : IIntelReader
             })).ConfigureAwait(false);
             stories.AddRange(parts.OfType<IntelArticle>());
         }
-        if (failed > 0 && stories.Count == 0) throw new IOException("HN投稿を取得できませんでした");
-        return new(stories.OrderBy(a => a.Topic == "技術・話題").ToArray(), failed == 0 ? null : $"投稿 {failed} 件は取得不可");
+        if (failed > 0 && stories.Count == 0) throw new IOException(UiLang.T("HN投稿を取得できませんでした", "Could not fetch Hacker News posts"));
+        return new(stories.OrderBy(a => a.Topic == "技術・話題").ToArray(), failed == 0 ? null : (UiLang.En ? $"Unavailable posts: {failed}" : $"投稿 {failed} 件は取得不可"));
     }
     static IntelArticle? ParseHn(long id, byte[] data)
     {
@@ -106,7 +106,7 @@ internal sealed class IntelFeeds : IIntelReader
         using var input = new MemoryStream(bytes);
         using var xml = XmlReader.Create(input, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 4 * 1024 * 1024 });
         var doc = XDocument.Load(xml); var root = doc.Root;
-        if (root == null || root.Name.LocalName is not ("rss" or "RDF") || !root.Elements().Any(e => e.Name.LocalName == "channel")) throw new InvalidDataException("RSS形式を確認できません");
+        if (root == null || root.Name.LocalName is not ("rss" or "RDF") || !root.Elements().Any(e => e.Name.LocalName == "channel")) throw new InvalidDataException(UiLang.T("RSS形式を確認できません", "Unrecognized RSS format"));
         var list = new List<IntelArticle>(); int unusable = 0;
         foreach (var item in root.Descendants().Where(e => e.Name.LocalName == "item"))
         {
@@ -117,7 +117,7 @@ internal sealed class IntelFeeds : IIntelReader
             list.Add(new(source, title, url.AbsoluteUri, date));
             if (list.Count == 48) break;
         }
-        if (unusable != 0 && list.Count == 0) throw new InvalidDataException("読める見出しがありません");
-        return new(list.DistinctBy(a => a.Key).OrderByDescending(a => a.Date).Take(32).ToArray(), unusable == 0 ? null : $"除外 {unusable} 件");
+        if (unusable != 0 && list.Count == 0) throw new InvalidDataException(UiLang.T("読める見出しがありません", "No readable headlines"));
+        return new(list.DistinctBy(a => a.Key).OrderByDescending(a => a.Date).Take(32).ToArray(), unusable == 0 ? null : (UiLang.En ? $"Skipped: {unusable}" : $"除外 {unusable} 件"));
     }
 }
