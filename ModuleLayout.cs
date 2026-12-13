@@ -14,6 +14,39 @@ public static class ModuleLayout
         double overlapY = Math.Min(console.Bottom, module.Bottom) - Math.Max(console.Top, module.Top);
         return (overlapX > 0 && overlapY >= -gap) || (overlapY > 0 && overlapX >= -gap);
     }
+    // A restored main window can be clamped to a smaller work area. Only translate
+    // modules that touched it when saved. A parked module owns its screen coordinates.
+    public static WindowPosition Restore(WindowPosition main, WindowPosition module, Rect actual, double scale)
+    {
+        if (main.Width is not > 0 || main.Height is not > 0 || module.Width is not > 0 || module.Height is not > 0)
+            return module;
+        double old = main.Scale is > 0 and <= 10 ? main.Scale.Value : scale;
+        double oldModule = module.Scale is > 0 and <= 10 ? module.Scale.Value : old;
+        var before = new Rect(main.X, main.Y, Math.Round(main.Width.Value * old), Math.Round(main.Height.Value * old));
+        var frame = new Rect(module.X, module.Y, Math.Round(module.Width.Value * oldModule), Math.Round(module.Height.Value * oldModule));
+        if (!Attached(before, frame, Math.Ceiling(GapDip * old))) return module;
+
+        double Axis(double start, double end, double near, double far, double nextStart, double nextEnd)
+        {
+            double offset = start >= far ? start - far : start - near;
+            double origin = start >= far ? nextEnd : nextStart;
+            // An adjacent monitor can have a different DPI. Keep the module's
+            // physical extent there, including when the main window is clamped.
+            double Gutter(double gap) => Math.Min(Math.Ceiling(GapDip * scale), Math.Round(gap * scale / old));
+            if (end <= near)
+            {
+                double extent = oldModule == old ? Math.Round((end - start) * scale / old) : end - start;
+                return nextStart - Gutter(near - end) - extent;
+            }
+            return origin + (start >= far ? Gutter(offset) : Math.Round(offset * scale / old));
+        }
+        return module with
+        {
+            X = Axis(frame.Left, frame.Right, before.Left, before.Right, actual.Left, actual.Right),
+            Y = Axis(frame.Top, frame.Bottom, before.Top, before.Bottom, actual.Top, actual.Bottom)
+        };
+    }
+
     public sealed record Plan(string Mode, IReadOnlyDictionary<string, Rect> Frames);
     public static Plan? Calculate(Rect work, Point anchor, Size main, Size minimumMain,
         IReadOnlyList<(string Key, Size Size)> modules, double gap)

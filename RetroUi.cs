@@ -137,7 +137,7 @@ public class RetroWindow : Window
         var controls = new StackPanel { Orientation = Orientation.Horizontal };
         var pin = Retro.Button(main ? "_" : "P", main ? "最小化" : "この小窓の最前面固定", () => { if (main) WindowState = WindowState.Minimized; else { Topmost = !Topmost; OnPin?.Invoke(); } });
         pin.MinHeight = 20; pin.Width = 24; pin.Margin = new Thickness(1, 3, 1, 3);
-        var close = Retro.Button("x", main ? "アプリと全小窓を終了" : "小窓を閉じる", Close); close.MinHeight = 20; close.Width = 24; close.Margin = pin.Margin;
+        var close = Retro.Button("x", key == "files" ? "FILE DECK を閉じる" : main ? "アプリと全小窓を終了" : "小窓を閉じる", Close); close.MinHeight = 20; close.Width = 24; close.Margin = pin.Margin;
         controls.Children.Add(pin); controls.Children.Add(close); DockPanel.SetDock(controls, Dock.Right); header.Children.Add(controls);
         var name = Retro.Label("▣ " + title, Retro.Text, 13); name.Margin = new Thickness(7, 0, 0, 0); header.Children.Add(name);
         name.MouseLeftButtonDown += (_, e) =>
@@ -322,8 +322,12 @@ public static class WindowPlacement
     {
         GetWindowRect(new WindowInteropHelper(window).Handle, out var r);
         var dpi = VisualTreeHelper.GetDpi(window);
-        var size = window.WindowState == WindowState.Normal ? new Size((r.Right - r.Left) / dpi.DpiScaleX, (r.Bottom - r.Top) / dpi.DpiScaleY) : window.RestoreBounds.Size;
-        return new(r.Left, r.Top, window.Topmost, size.Width, size.Height);
+        // A minimized HWND can report (-32000, -32000). Persist its normal frame instead.
+        if (window.WindowState != WindowState.Normal && window.RestoreBounds is { IsEmpty: false } normal)
+            return new(Math.Round(normal.Left * dpi.DpiScaleX), Math.Round(normal.Top * dpi.DpiScaleY),
+                window.Topmost, normal.Width, normal.Height, dpi.DpiScaleX);
+        return new(r.Left, r.Top, window.Topmost, (r.Right - r.Left) / dpi.DpiScaleX,
+            (r.Bottom - r.Top) / dpi.DpiScaleY, dpi.DpiScaleX);
     }
     public static Rect NativeBounds(Window window)
     {

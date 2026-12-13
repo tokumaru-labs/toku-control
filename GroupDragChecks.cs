@@ -37,7 +37,11 @@ public sealed partial class ConsoleWindow
         });
         modules["meter"].Topmost = false;
         // Pull the clock away; keep the meter and CRT in the arranged column.
-        var beforeIndependent = Bounds(); Move(modules["clock"], beforeIndependent[1].TopLeft + new Vector(64, 9));
+        var beforeIndependent = Bounds();
+        modules["clock"].BeginTitleDrag();
+        Move(modules["clock"], beforeIndependent[1].TopLeft + new Vector(64, 9));
+        modules["clock"].EndTitleDrag();
+        checks["standaloneClockDragPersistsImmediately"] = store.Load().Windows["clock"] == WindowPlacement.Read(modules["clock"]);
         checks["smallWindowMoveIndependent"] = Bounds().Where((_, i) => i != 1).SequenceEqual(beforeIndependent.Where((_, i) => i != 1));
         var customized = Bounds(); Begin();
         foreach (int x in new[] { 64, 74 }) // Cross into range during the drag; do not pick up the clock mid-gesture.
@@ -63,7 +67,12 @@ public sealed partial class ConsoleWindow
         EndTitleDrag();
         checks["groupDoesNotOverwriteHiddenPosition"] = store.Load().Windows["clock"] == hiddenSaved;
         var beforeMinimize = WindowPlacement.NativeBounds(modules["crt"]);
-        WindowState = WindowState.Minimized; WindowState = WindowState.Normal;
+        var normalMain = WindowPlacement.Read(this);
+        WindowState = WindowState.Minimized;
+        var minimizedMain = WindowPlacement.Read(this);
+        checks["minimizedMainStoresNormalPosition"] = Math.Abs(normalMain.X - minimizedMain.X) < 2 &&
+            Math.Abs(normalMain.Y - minimizedMain.Y) < 2;
+        WindowState = WindowState.Normal;
         checks["mainMinimizeDoesNotPullModules"] = WindowPlacement.NativeBounds(modules["crt"]) == beforeMinimize;
         modules["clock"].Show(); modules["meter"].WindowState = WindowState.Normal;
         for (int i = 0; i < all.Length; i++) Move(all[i], initial[i].TopLeft);

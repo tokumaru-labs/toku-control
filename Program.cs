@@ -41,6 +41,8 @@ public static class Program
         if (intelCheck != null && (!preview || string.IsNullOrWhiteSpace(Option("--data-dir")))) return 2;
         var clockCheck = Option("--clock-check-dir");
         if (clockCheck != null && (!preview || string.IsNullOrWhiteSpace(Option("--data-dir")))) return 2;
+        var deckCheck = Option("--file-deck-check-dir");
+        if (deckCheck != null && (!preview || string.IsNullOrWhiteSpace(Option("--data-dir")))) return 2;
         var monitorCheck = Option("--monitor-check-dir");
         if (monitorCheck != null && (!preview || string.IsNullOrWhiteSpace(Option("--data-dir")))) return 2;
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
@@ -50,6 +52,8 @@ public static class Program
         var store = new SettingsStore(clockCheck == null ? data : Path.Combine(data, "clock-check-" + Guid.NewGuid().ToString("N")));
         var main = new ConsoleWindow(store, preview, monitorCheck == null && clockCheck == null && intelCheck == null && !args.Any(arg => arg is "--capture-dir" or "--module-check-dir" or "--crt-check-dir" or "--layout-check-dir" or "--gallery-dir" or "--update-check-dir" or "--radar-check-dir"), clockTime);
         app.MainWindow = main;
+        if (deckCheck != null) main.Loaded += async (_, _) => await main.CheckFileDeck(deckCheck);
+        else if (args.Contains("--file-deck")) main.Loaded += (_, _) => main.OpenFileDeck();
         if (clockCheck != null) main.Loaded += async (_, _) => await main.CheckRestClock(clockCheck, clockTime!);
         if (monitorCheck != null) main.Loaded += async (_, _) => await main.CheckMonitors(monitorCheck, args.Contains("--terminal-smoke"));
         var qa = Option("--capture-dir");
@@ -188,11 +192,23 @@ public sealed partial class ConsoleWindow : RetroWindow
         Loaded += (_, _) =>
         {
             settings.Windows.TryGetValue("main", out var pos); WindowPlacement.Place(this, pos);
+            bool newLayout = pos == null && !settings.Windows.ContainsKey("clock") && !settings.Windows.ContainsKey("meter");
+            if (pos != null)
+            {
+                var actual = WindowPlacement.NativeBounds(this);
+                double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+                foreach (var key in new[] { "clock", "meter", "crt" })
+                    if (settings.Windows.TryGetValue(key, out var prior))
+                        settings.Windows[key] = ModuleLayout.Restore(pos, prior, actual, scale);
+                settings.Windows["main"] = WindowPlacement.Read(this);
+            }
             Log("LOCAL", preview ? "preview console ready; OS writes disabled" : "console ready / local services only");
             if (store.Warning != null) Log("WARN", store.Warning);
             ScanOutputs(); SyncAudio(); ScanDrives(); Tick(); slowTimer.Start(); audioTimer.Start(); peakTimer.Start();
             _ = RefreshSystemInfoAsync();
             ShowModule("clock", false); ShowModule("meter", false);
+            if (newLayout && WindowPlacement.Tile(this, [modules["clock"], modules["meter"]]))
+                SavePositions();
         };
         slowTimer.Tick += (_, _) => Tick(); audioTimer.Tick += (_, _) => { if (AudioVisible()) SyncAudio(); };
         peakTimer.Tick += (_, _) => UpdatePeaks();
@@ -200,6 +216,7 @@ public sealed partial class ConsoleWindow : RetroWindow
         crtSaveTimer.Tick += (_, _) => CommitCrtChanges();
         Closing += async (_, e) =>
         {
+            if (fileDeck?.Busy == true) { e.Cancel = true; Footer.Text = "WAIT / FILE DECK BUSY"; fileDeck.Activate(); return; }
             if (outputBusy) { e.Cancel = true; closeAfterSwitch = true; Footer.Text = "WAIT / FINISHING OUTPUT SWITCH"; return; }
             if (shuttingDown) return;
             if (!monitorCloseReady)
@@ -222,6 +239,7 @@ public sealed partial class ConsoleWindow : RetroWindow
             foreach (var window in modules.Values.ToArray()) window.Close();
             radarWindow?.Close();
             intelWindow?.Close();
+            fileDeck?.Close();
             audio.Dispose(); routes.Dispose(); var error = store.Save(settings);
             if (error != null) MessageBox.Show(error + "\n" + store.FilePath, "TOKU CONTROL", MessageBoxButton.OK, MessageBoxImage.Warning);
         };
@@ -242,7 +260,7 @@ public sealed partial class ConsoleWindow : RetroWindow
     Border BuildNavigation()
     {
         var p = new StackPanel { Margin = new Thickness(4) };
-        foreach (var (key, name) in new[] { ("local", "local options"), ("devices", "devices"), ("audio", "audio"), ("clock", "clock module"), ("system", "system pulse"), ("monitors", "monitor deck"), ("security", "security radar"), ("intel", "intel stream"), ("launcher", "launcher"), ("modules", "modules"), ("tools", "local tools"), ("settings", "CRT settings"), ("updates", "updates") })
+        foreach (var (key, name) in new[] { ("local", "local options"), ("devices", "devices"), ("audio", "audio"), ("clock", "clock module"), ("system", "system pulse"), ("monitors", "monitor deck"), ("files", "file deck"), ("security", "security radar"), ("intel", "intel stream"), ("launcher", "launcher"), ("modules", "modules"), ("tools", "local tools"), ("settings", "CRT settings"), ("updates", "updates") })
         {
             var b = key switch
             {
@@ -261,6 +279,7 @@ public sealed partial class ConsoleWindow : RetroWindow
     void SelectSection(string key)
     {
         if (key == "monitors") { SelectSection("local"); monitorDeck.BringIntoView(); return; }
+        if (key == "files") { OpenFileDeck(); return; }
         if (key == "security") { ShowSecurityRadar(); return; }
         if (key == "intel") { ShowIntelStream(); return; }
         if (key == "updates") { ShowUpdates(); return; }
@@ -327,13 +346,15 @@ public sealed partial class ConsoleWindow : RetroWindow
     UIElement BuildLaunch()
     {
         var p = Retro.Col();
-        var apps = new UniformGrid { Columns = 3 };
-        foreach (string target in new[] { "EXPLORER", "NOTEPAD", "CALC" })
-            apps.Children.Add(LaunchButton(target, target + " を起動"));
-        p.Children.Add(apps);
         var windowsTools = new UniformGrid { Columns = 2 };
+        windowsTools.Children.Add(LaunchButton("EXPLORER", "エクスプローラーを起動"));
+        var files = Retro.Button("FILE DECK", "内蔵ファイラーを開く / 表示中なら前面へ", OpenFileDeck);
+        files.Foreground = Retro.Cyan;
+        windowsTools.Children.Add(files);
         foreach (var (target, hint) in new[]
         {
+            ("NOTEPAD", "メモ帳を開く"),
+            ("CALC", "電卓を開く"),
             ("TASK MANAGER", "タスク マネージャーを開く"),
             ("CONTROL PANEL", "従来のコントロール パネルを、すべての項目の一覧で開く"),
             ("TASK SCHEDULER", "Windowsのタスク スケジューラを開く"),
@@ -342,12 +363,17 @@ public sealed partial class ConsoleWindow : RetroWindow
             ("POWERSHELL", "Windows PowerShellを開く（Windows標準搭載版）")
         })
         {
-            var button = LaunchButton(target, hint);
+            windowsTools.Children.Add(LaunchButton(target, hint));
+        }
+        foreach (Button button in windowsTools.Children)
+        {
             button.FontSize = 11;
-            windowsTools.Children.Add(button);
+            button.Margin = new Thickness(3, 1, 3, 1);
         }
         p.Children.Add(windowsTools);
-        p.Children.Add(Retro.Label("RIGHT-CLICK / ADMIN OPTIONS", Retro.Dim, 9)); return p;
+        var hintLabel = Retro.Label("RIGHT-CLICK / ADMIN OPTIONS", Retro.Dim, 9);
+        hintLabel.Margin = new Thickness(3, 1, 3, 0);
+        p.Children.Add(hintLabel); return p;
     }
     Button LaunchButton(string target, string hint)
     {
@@ -614,12 +640,18 @@ public sealed partial class ConsoleWindow : RetroWindow
         w.SourceInitialized += (_, _) =>
         {
             if (settings.Windows.TryGetValue(key, out var saved)) WindowPlacement.Place(w, saved, keepReachableTitle: true);
-            else if (reveal) WindowPlacement.PlaceNewModule(this, w, modules.Values);
-            else WindowPlacement.OverConsole(this, w);
+            else WindowPlacement.PlaceNewModule(this, w, modules.Values);
         };
         w.IsVisibleChanged += (_, _) => SyncModuleButtons(key);
         w.StateChanged += (_, _) => SyncModuleButtons(key);
         w.OnPin = SavePositions;
+        w.TitleDragFinished += () =>
+        {
+            if (shuttingDown || !w.IsVisible || w.WindowState != WindowState.Normal) return;
+            settings.Windows["main"] = WindowPlacement.Read(this);
+            settings.Windows[key] = WindowPlacement.Read(w);
+            Save();
+        };
         w.Closing += (_, _) => settings.Windows[key] = WindowPlacement.Read(w);
         w.Closed += (_, _) =>
         {
@@ -660,6 +692,7 @@ public sealed partial class ConsoleWindow : RetroWindow
     void ApplyAll()
     {
         Apply(settings); foreach (var w in modules.Values) w.Apply(settings);
+        fileDeck?.Apply(settings);
         // Keep headings and instruments at their calibrated size; scale small labels.
         void Labels(DependencyObject root)
         {
@@ -718,6 +751,7 @@ public sealed partial class ConsoleWindow : RetroWindow
                 return w.IsVisible && w.WindowState == WindowState.Normal && r.Width >= w.Width * dpi.DpiScaleX - 2 && r.Height >= w.Height * dpi.DpiScaleY - 2;
             }
             checks["mainBounds"] = Bounds(this);
+            checks["startupClockBounds"] = Bounds(modules["clock"]);
             checks["startupMeterBounds"] = Bounds(modules["meter"]);
             Rect mainBefore = WindowPlacement.NativeBounds(this), meterBefore = WindowPlacement.NativeBounds(modules["meter"]);
             Click("+ CRT settings"); await Task.Delay(200);
@@ -820,7 +854,7 @@ public sealed partial class ConsoleWindow : RetroWindow
                 var content = new Rect(1, 25, panel.ActualWidth - 2, panel.ActualHeight - 26);
                 var buttons = Descendants<Button>(panel).ToArray();
                 var bounds = buttons.Select(b => new Rect(b.TranslatePoint(new Point(), panel), b.RenderSize)).ToArray();
-                return buttons.Length == 9 && buttons.All(b => b.IsVisible && b.ActualHeight >= 26)
+                return buttons.Length == LauncherChecks.Targets.Length + 1 && buttons.All(b => b.IsVisible && b.ActualHeight >= 26)
                     && bounds.All(content.Contains)
                     && bounds.SelectMany((a, i) => bounds.Skip(i + 1).Select(b => !a.IntersectsWith(b))).All(v => v);
             }

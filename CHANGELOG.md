@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 - 2026-12-13
+
+- Open FILE DECK from Quick Launch or the sidebar. Browse one, two or four panes with tabs, favorites, filters and image or text previews. The transfer indicator shows the destination for copy and move operations.
+- Common images, PDFs, plain text, audio and video open directly in their associated apps. Other file types, including programs, scripts and shortcuts, still require confirmation.
+- The clock and audio meter remember individual moves and restore their attachment to the main window at startup. Improved positioning on displays with different scale factors.
+
 ## 0.5.0 - 2026-12-03
 
 - A lower Monitor Deck adds network history, top processes, GPU engine/memory monitoring, optional local temperature/fan/power sensors, an interactive PowerShell terminal, a wireframe globe and a circuit animation. Existing SYSTEM PULSE remains available.

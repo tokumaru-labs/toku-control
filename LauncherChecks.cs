@@ -65,7 +65,10 @@ public sealed partial class ConsoleWindow
         launcher = new QuickLauncher(requests.Add);
         try
         {
-            var buttons = Descendants<Button>(panels["launcher"]).ToArray();
+            var all = Descendants<Button>(panels["launcher"]).ToArray();
+            var files = all.Single(b => (string)b.Content == "FILE DECK");
+            if (files.ContextMenu != null || !files.IsEnabled) return false;
+            var buttons = all.Where(b => b != files).ToArray();
             if (!buttons.Select(b => (string)b.Content).SequenceEqual(LauncherChecks.Targets)) return false;
             foreach (var button in buttons)
             {

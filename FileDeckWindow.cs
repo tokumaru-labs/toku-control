@@ -1,0 +1,338 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using K = System.Windows.Input.Key;
+
+namespace TokuControl;
+
+public sealed partial class ConsoleWindow
+{
+    FileDeckWindow? fileDeck;
+    internal void OpenFileDeck()
+    {
+        if (monitorClosing || shuttingDown) return;
+        if (fileDeck == null)
+        {
+            fileDeck = new(settings, preview, Save, preview ? fileDeckCheckPaths : null);
+            fileDeck.Apply(settings);
+            fileDeck.Closed += (_, _) => fileDeck = null;
+            fileDeck.Show();
+            WindowPlacement.OverConsole(this, fileDeck);
+        }
+        if (fileDeck.WindowState == WindowState.Minimized) fileDeck.WindowState = WindowState.Normal;
+        fileDeck.Activate();
+    }
+}
+
+internal sealed class FileDeckWindow : RetroWindow
+{
+    enum Command { View, Rename, Copy, Move, Create, Recycle, Shell, Explorer }
+    readonly Settings settings;
+    readonly Action save;
+    readonly UniformGrid panels = new() { Margin = new Thickness(3, 0, 3, 0) };
+    readonly Dictionary<Command, Button> actions = [];
+    readonly Dictionary<int, Button> modes = [];
+    readonly Button route, pin;
+    readonly TextBlock transfer = Retro.Label("", Retro.Cyan, 12);
+    readonly string[] initial;
+    readonly DockPanel work = new();
+    readonly List<FilePane> panes = [];
+    internal IReadOnlyList<FilePane> Panes => panes;
+    internal int Count { get; private set; }
+    internal FilePane Active => panes[active];
+    internal FilePane Destination => panes[target];
+    int active, target;
+    public bool Busy { get; private set; }
+    public bool Preview { get; }
+    public List<string> Favorites => settings.FileFavorites;
+
+    public FileDeckWindow(Settings settings, bool preview, Action save, string[]? paths = null)
+        : base("files", "TOKU CONTROL   /   FILE DECK", 1140, 720, true)
+    {
+        this.settings = settings; this.save = save; Preview = preview;
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        initial = paths ?? [home, docs.Length == 0 ? home : docs, home, home];
+
+        var bar = new DockPanel { Margin = new Thickness(5, 3, 5, 1) };
+        var layouts = Retro.Row(Retro.Label("PANES", Retro.Dim, 11));
+        foreach (int n in new[] { 1, 2, 4 })
+        {
+            var button = Retro.Button($" {n} ", n + " 分割に切り替え", () => SetMode(n));
+            layouts.Children.Add(modes[n] = button);
+        }
+        route = Retro.Button("", "4分割時はクリックで転送先を変更", () =>
+        {
+            do { target = (target + 1) % Count; } while (target == active && Count > 1);
+            Sync();
+        });
+        layouts.Children.Add(route);
+        bar.Children.Add(layouts);
+        var tools = Retro.Row();
+        void Add(Panel to, Command command, string label, string tip)
+        {
+            var b = Retro.Button(label, tip, () => _ = Execute(command));
+            actions.Add(command, b); to.Children.Add(b);
+        }
+        Add(tools, Command.Explorer, "EXPLORER", "作業中のフォルダーをエクスプローラーで開く");
+        Add(tools, Command.Shell, ">_ PS", "ここで Windows PowerShell を別ウィンドウで起動");
+        pin = Retro.Button("PIN", "最前面に固定", () => { Topmost = !Topmost; Sync(); });
+        tools.Children.Add(pin);
+        tools.Children.Add(Retro.Button("□", "最大化 / 元に戻す", () =>
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized));
+        DockPanel.SetDock(tools, Dock.Right); bar.Children.Add(tools);
+        transfer.TextWrapping = TextWrapping.NoWrap; transfer.TextTrimming = TextTrimming.CharacterEllipsis;
+        bar.Children.Add(transfer);
+        DockPanel.SetDock(bar, Dock.Top); work.Children.Add(bar);
+        var commands = new UniformGrid { Rows = 1, Margin = new Thickness(3, 1, 3, 2) };
+        Add(commands, Command.Rename, "F2  名前変更", "選択した項目の名前を変更");
+        Add(commands, Command.View, "F3  表示", "画像・テキストをプレビュー。PDFなどは既定のアプリで開く");
+        Add(commands, Command.Copy, "F5  コピー", "表示中の転送先にコピー / 上書きなし");
+        Add(commands, Command.Move, "F6  移動", "表示中の転送先に移動 / 上書きなし");
+        Add(commands, Command.Create, "F7  新規", "新しいフォルダーを作成");
+        Add(commands, Command.Recycle, "Del  ごみ箱", "選択した項目をごみ箱へ");
+        actions[Command.Recycle].Foreground = Retro.Red;
+        DockPanel.SetDock(commands, Dock.Bottom); work.Children.Add(commands);
+        work.Children.Add(panels); Layout.Children.Add(work);
+        Footer.Text = preview ? "PREVIEW   /   読み取り専用・外部起動なし" :
+            "Tab  ペイン切替    Ctrl+L  パス    Ctrl+F  絞り込み    Ctrl+T / W  タブ    Ctrl+R  更新";
+        Footer.Foreground = Retro.Brush("#9CB6D7");
+        PreviewKeyDown += OnShortcut;
+        Closing += (_, e) => { if (Busy) { e.Cancel = true; Footer.Text = "処理中です。完了までお待ちください。"; } };
+        Closed += (_, _) => { foreach (var p in panes) p.Stop(); };
+        SetMode(2);
+    }
+
+    internal void SetMode(int count)
+    {
+        if (Busy || count is not (1 or 2 or 4)) return;
+        int previous = Count;
+        Count = count;
+        if (active >= count) active = 0;
+        target = count == 1 ? 0 : active ^ 1;
+        panels.Rows = count == 4 ? 2 : 1; panels.Columns = count == 1 ? 1 : 2;
+        while (panes.Count < count)
+        {
+            var pane = new FilePane(this, panes.Count, initial[panes.Count]);
+            panes.Add(pane); panels.Children.Add(pane);
+        }
+        for (int i = 0; i < panes.Count; i++)
+        {
+            panes[i].Visibility = i < count ? Visibility.Visible : Visibility.Collapsed;
+            if (i >= previous && i < count) _ = panes[i].Reload();
+        }
+        foreach (var (n, b) in modes) b.Background = n == Count ? Retro.Title : Retro.Background;
+        Sync();
+    }
+
+    public void ActivatePane(FilePane pane)
+    {
+        int index = panes.IndexOf(pane);
+        if (index < 0 || index >= Count || active == index || Busy) return;
+        active = index;
+        target = active ^ 1;
+        Sync();
+    }
+
+    internal void Sync()
+    {
+        if (panes.Count < Count || Count == 0) return;
+        for (int i = 0; i < Count; i++) panes[i].Highlight(i == active);
+        pin.Foreground = Topmost ? Retro.Green : Retro.Text;
+        int selected = Active.Rows.SelectedItems.Count;
+        bool canTransfer = Count > 1 && Destination.Ready && !FileDeckIO.Paths.Equals(Active.Folder, Destination.Folder);
+        route.Content = Count == 1 ? $"[{Active.Id}]" : $" {Active.Id} → {Destination.Id} " + (Count == 4 ? "▾" : "");
+        route.Foreground = Retro.Green; route.IsHitTestVisible = Count == 4; route.Focusable = Count == 4;
+        transfer.Text = Count == 1 ? "SINGLE" : canTransfer ? "転送先  " + new DirectoryInfo(Destination.Folder).Name : "転送先を確認";
+        transfer.ToolTip = Count == 1 ? Active.Folder : Destination.Folder;
+        foreach (var (command, button) in actions)
+        {
+            button.IsEnabled = !Busy && Active.Ready && command switch
+            {
+                Command.View => selected == 1,
+                Command.Rename => !Preview && selected == 1,
+                Command.Copy or Command.Move => !Preview && selected > 0 && canTransfer,
+                Command.Recycle => !Preview && selected > 0,
+                _ => !Preview
+            };
+        }
+    }
+
+    public void ToggleFavorite(string folder)
+    {
+        if (Preview || Busy) return;
+        if (Favorites.RemoveAll(p => FileDeckIO.Paths.Equals(p, folder)) == 0)
+        {
+            if (Favorites.Count == 32) { Footer.Text = "お気に入りは32件までです。"; return; }
+            Favorites.Add(folder);
+        }
+        save();
+        foreach (var p in panes) p.UpdateStar();
+    }
+
+    void OnShortcut(object sender, KeyEventArgs e)
+    {
+        if (Busy) return;
+        var key = e.Key == K.System ? e.SystemKey : e.Key;
+        if (Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            switch (key)
+            {
+                case K.L: Active.Address.Focus(); Active.Address.SelectAll(); break;
+                case K.F: Active.Query.Focus(); Active.Query.SelectAll(); break;
+                case K.T: if (!e.IsRepeat) Active.NewTab(); break;
+                case K.W: if (!e.IsRepeat) Active.RemoveTab(); break;
+                case K.R: if (!e.IsRepeat) _ = Active.Reload(); break;
+                default: return;
+            }
+        }
+        else if (Keyboard.Modifiers == ModifierKeys.Alt && key is K.Left or K.Right) Active.History(key == K.Right);
+        else if (key == K.Tab && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Shift && Count > 1)
+        {
+            ActivatePane(panes[(active + (Keyboard.Modifiers == ModifierKeys.Shift ? Count - 1 : 1)) % Count]);
+            Active.Rows.Focus();
+        }
+        else if (Keyboard.Modifiers == ModifierKeys.None && e.OriginalSource is not TextBox)
+        {
+            Command? command = key switch
+            {
+                K.F2 => Command.Rename, K.F3 => Command.View, K.F5 => Command.Copy, K.F6 => Command.Move,
+                K.F7 => Command.Create, K.Delete when Active.Rows.IsKeyboardFocusWithin => Command.Recycle, _ => null
+            };
+            if (command == null) return;
+            if (!e.IsRepeat && actions[command.Value].IsEnabled) _ = Execute(command.Value);
+        }
+        else return;
+        e.Handled = true;
+    }
+
+    bool Confirm(string message) => MessageBox.Show(this, message, "FILE DECK", MessageBoxButton.YesNo,
+        MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+
+    void Error(Exception ex) => MessageBox.Show(this, ex.Message, "FILE DECK", MessageBoxButton.OK, MessageBoxImage.Warning);
+
+    public void OpenFile(DeckItem item)
+    {
+        if (Busy) return;
+        if (Preview) { _ = View(item); return; }
+        try { FileDeckIO.OpenAssociated(item.Path, Confirm, start => Process.Start(start)?.Dispose()); }
+        catch (Exception ex) { Error(ex); }
+    }
+
+    async Task View(DeckItem item)
+    {
+        if (!FileDeckPreview.Supports(item))
+        {
+            if (!Preview) OpenFile(item);
+            else Footer.Text = "この種類はプレビュー対象外です。";
+            return;
+        }
+        try
+        {
+            var visual = await FileDeckPreview.Load(item);
+            if (!IsVisible) return;
+            var dialog = new RetroWindow("view", "FILE DECK   /   PREVIEW", Math.Min(850, ActualWidth - 20), Math.Min(640, ActualHeight - 20))
+                { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            dialog.Footer.Text = "ESC  閉じる    /    " + item.Name;
+            dialog.Layout.Children.Add(visual); dialog.ShowDialog();
+        }
+        catch (Exception e) { if (IsVisible) Error(e); }
+    }
+
+    string? AskName(string title, string name)
+    {
+        var dialog = new RetroWindow("name", title, 480, 144)
+            { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var field = new TextBox { Text = name, Margin = new Thickness(8), Padding = new Thickness(5), FontSize = 14,
+            Background = Retro.Panel, Foreground = Retro.Text, CaretBrush = Retro.Cyan };
+        var accept = Retro.Button("  OK  ", "決定", () => dialog.DialogResult = true);
+        accept.IsDefault = true;
+        var buttons = Retro.Row(accept, Retro.Button("キャンセル", "戻る", () => dialog.DialogResult = false));
+        buttons.HorizontalAlignment = HorizontalAlignment.Right; buttons.Margin = new Thickness(5, 0, 5, 0);
+        dialog.Layout.Children.Add(Retro.Col(field, buttons));
+        dialog.Footer.Text = "ENTER  決定    /    ESC  キャンセル    /    同名の項目は上書きしません";
+        dialog.Loaded += (_, _) => { field.Focus(); field.SelectAll(); };
+        return dialog.ShowDialog() == true ? field.Text : null;
+    }
+
+    async Task Execute(Command command)
+    {
+        if (Busy || !actions[command].IsEnabled) return;
+        var source = Active; var destination = Destination;
+        var selected = source.Selection;
+        string from = source.Folder, to = destination.Folder;
+        if (command == Command.View)
+        {
+            if (selected[0].Folder) await source.Navigate(selected[0].Path);
+            else await View(selected[0]);
+            return;
+        }
+        if (Preview) return;
+        if (command is Command.Shell or Command.Explorer)
+        {
+            try
+            {
+                var start = command == Command.Shell ? FileDeckIO.Shell(from) :
+                    FileDeckIO.Explorer(from);
+                Process.Start(start)?.Dispose();
+            }
+            catch (Exception e) { Error(e); }
+            return;
+        }
+        Busy = true;
+        bool changed = false;
+        try
+        {
+            string names = string.Join("\n", selected.Take(6).Select(i => i.Name)) +
+                (selected.Length > 6 ? $"\n… ほか {selected.Length - 6} 件" : "");
+            string? name = null;
+            switch (command)
+            {
+                case Command.Rename:
+                    name = AskName("FILE DECK   /   名前変更", selected[0].Name);
+                    if (name == null || name == selected[0].Name) return;
+                    break;
+                case Command.Create:
+                    name = AskName("FILE DECK   /   新規フォルダー", "新しいフォルダー");
+                    if (name == null) return;
+                    break;
+                case Command.Copy:
+                case Command.Move:
+                    string verb = command == Command.Copy ? "コピー" : "移動";
+                    if (!Confirm($"{selected.Length} 件を{verb}しますか？\n\n[{source.Id}]  {from}\n → [{destination.Id}]  {to}\n\n{names}\n\n同名の項目は上書きしません。")) return;
+                    break;
+                case Command.Recycle:
+                    if (!Confirm($"{selected.Length} 件をごみ箱へ移動しますか？\n\n{from}\n{names}\n\nWindows が完全な削除を提案した場合は、キャンセルしてください。")) return;
+                    break;
+            }
+
+            changed = true;
+            work.IsEnabled = false;
+            Footer.Text = "WORKING   /   " + command.ToString().ToUpperInvariant();
+            if (command == Command.Recycle)
+                FileDeckIO.Recycle(selected, new WindowInteropHelper(this).Handle);
+            else
+                await Task.Run(() =>
+                {
+                    if (command == Command.Rename) FileDeckIO.Rename(selected[0], name!);
+                    else if (command == Command.Create) FileDeckIO.NewFolder(from, name!);
+                    else FileDeckIO.Transfer(selected, to, command == Command.Move);
+                });
+            Footer.Text = $"OK   /   {command.ToString().ToUpperInvariant()}    {(command == Command.Create ? 1 : selected.Length)} 件";
+        }
+        catch (Exception ex) { Footer.Text = "STOP   /   内容を確認してください"; Error(ex); }
+        finally
+        {
+            if (changed)
+            {
+                foreach (var pane in panes.Take(Count)) _ = pane.Reload();
+            }
+            Busy = false; work.IsEnabled = true; Sync(); source.Rows.Focus();
+        }
+    }
+}
