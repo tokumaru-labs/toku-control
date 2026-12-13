@@ -16,7 +16,7 @@ internal static class AutorunscSnapshot
 
     internal static List<StartupItem> Parse(byte[] bytes, CancellationToken token)
     {
-        if (bytes.Length > MaxBytes) throw new InvalidDataException("CSV が 8 MiB を超えています。");
+        if (bytes.Length > MaxBytes) throw new InvalidDataException(UiLang.T("CSV が 8 MiB を超えています。", "CSV exceeds 8 MiB."));
         // Autorunsc and shell redirection can both produce UTF-16, including without a BOM.
         Encoding encoding = bytes.Length > 1 && bytes[1] == 0 ? new UnicodeEncoding(false, false, true)
             : new UTF8Encoding(false, true);
@@ -24,12 +24,12 @@ internal static class AutorunscSnapshot
         using var reader = new StreamReader(stream, encoding, detectEncodingFromByteOrderMarks: true);
         using var parser = new TextFieldParser(reader) { TextFieldType = FieldType.Delimited, TrimWhiteSpace = false };
         parser.SetDelimiters(",");
-        var columns = parser.ReadFields() ?? throw new InvalidDataException("CSV の見出しがありません。");
+        var columns = parser.ReadFields() ?? throw new InvalidDataException(UiLang.T("CSV の見出しがありません。", "Missing CSV header."));
         int Index(string name)
         {
             var matches = columns.Select((column, index) => (column, index))
                 .Where(c => c.column.Trim().Equals(name, StringComparison.OrdinalIgnoreCase)).ToArray();
-            return matches.Length == 1 ? matches[0].index : throw new InvalidDataException($"CSV の列を確認してください ({name})。");
+            return matches.Length == 1 ? matches[0].index : throw new InvalidDataException((UiLang.En ? $"Check the CSV column ({name})." : $"CSV の列を確認してください ({name})。"));
         }
         int location = Index("Entry Location"), entry = Index("Entry"), profile = Index("Profile"), category = Index("Category");
         int enabled = Index("Enabled"), image = Index("Image Path"), command = Index("Launch String");
@@ -39,8 +39,8 @@ internal static class AutorunscSnapshot
             token.ThrowIfCancellationRequested();
             var fields = parser.ReadFields();
             if (fields == null || fields.Length != columns.Length || fields.Any(s => s.Contains('\0')))
-                throw new InvalidDataException("CSV に読み取れない行があります。");
-            if (rows.Count >= MaxRows) throw new InvalidDataException("CSV が 12,000 行を超えています。");
+                throw new InvalidDataException(UiLang.T("CSV に読み取れない行があります。", "A CSV row could not be read."));
+            if (rows.Count >= MaxRows) throw new InvalidDataException(UiLang.T("CSV が 12,000 行を超えています。", "CSV exceeds 12,000 rows."));
             rows.Add(new(new(fields[profile], fields[category], fields[location], fields[entry]),
                 new(fields[enabled], fields[image], fields[command])));
         }

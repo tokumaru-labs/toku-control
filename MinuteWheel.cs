@@ -39,8 +39,8 @@ internal sealed class MinuteWheel : Slider
         IsSnapToTickEnabled = true; Value = 25; Template = Drum;
         Width = 78; Height = 62; Margin = new Thickness(2);
         Focusable = true;
-        ToolTip = "ホイール・上下スワイプ・↑↓キーで5分刻み";
-        AutomationProperties.SetName(this, "タイマー時間（分）");
+        ToolTip = UiLang.T("ホイール・上下スワイプ・↑↓キーで5分刻み", "Scroll, swipe vertically or use ↑↓ in 5-minute steps");
+        AutomationProperties.SetName(this, UiLang.T("タイマー時間（分）", "Timer duration (minutes)"));
         SizeChanged += (_, _) => Draw();
     }
     public override void OnApplyTemplate()
@@ -71,7 +71,7 @@ internal sealed class MinuteWheel : Slider
             int distance = i - 2, minutes = (int)Value + 5 * distance;
             var label = labels[i];
             label.Width = face.ActualWidth;
-            label.Text = minutes >= Minimum && minutes <= Maximum ? minutes.ToString("00", CultureInfo.InvariantCulture) + " 分" : "";
+            label.Text = minutes >= Minimum && minutes <= Maximum ? minutes.ToString("00", CultureInfo.InvariantCulture) + UiLang.T(" 分", " m") : "";
             label.Foreground = distance == 0 ? Retro.Cyan : Retro.Dim;
             label.FontSize = distance == 0 ? 14 : 11;
             Canvas.SetTop(label, (face.ActualHeight - Row) / 2 + Row * distance + offset);

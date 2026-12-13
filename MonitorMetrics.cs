@@ -113,7 +113,7 @@ internal sealed class MonitorSampler : IDisposable
                 network = networks.Update(counts, now);
             }
             catch (Exception ex) when (ex is NetworkInformationException or InvalidOperationException)
-            { networks.Reset(); networkError = "通信カウンターを取得できません"; }
+            { networks.Reset(); networkError = UiLang.T("通信カウンターを取得できません", "Network counters unavailable"); }
         }
         else networks.Reset();
         if (request.Processes)
@@ -132,7 +132,7 @@ internal sealed class MonitorSampler : IDisposable
                 process = processes.Update(counts, now, Environment.ProcessorCount);
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
-            { processes.Reset(); processError = "プロセス一覧を取得できません"; }
+            { processes.Reset(); processError = UiLang.T("プロセス一覧を取得できません", "Process list unavailable"); }
         }
         else processes.Reset();
         if (request.Gpu) graphics = (gpu ??= new()).Read();
@@ -170,14 +170,14 @@ internal sealed class GpuCounters : IDisposable
     public GpuReading Read()
     {
         if (query == 0 || PdhCollectQueryData(query) != 0)
-            return new(null, null, null, "GPUカウンター非対応 / DRIVER");
+            return new(null, null, null, UiLang.T("GPUカウンター非対応 / DRIVER", "GPU counters unavailable / DRIVER"));
         bool ready = collected; collected = true;
         var engines = ready ? Values(engine) : [];
         var video = Values(dedicated); var system = Values(shared);
         double? busy = Busiest(engines);
         return new(busy, video.Count > 0 ? video.Sum(x => x.Value) : null,
             system.Count > 0 ? system.Sum(x => x.Value) : null,
-            !ready ? "SAMPLING / 初回計測中" : busy.HasValue ? "BUSIEST ENGINE / ALL GPUs" : "GPU使用率を取得できません");
+            !ready ? UiLang.T("SAMPLING / 初回計測中", "SAMPLING / First reading") : busy.HasValue ? "BUSIEST ENGINE / ALL GPUs" : UiLang.T("GPU使用率を取得できません", "GPU usage unavailable"));
     }
     internal static double? Busiest(IEnumerable<(string Name, double Value)> values)
     {
@@ -252,7 +252,7 @@ internal sealed class SensorClient : IDisposable
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
         catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or OperationCanceledException)
-        { return new([], "LibreHardwareMonitorに未接続"); }
+        { return new([], UiLang.T("LibreHardwareMonitorに未接続", "LibreHardwareMonitor offline")); }
     }
     internal static SensorResult Parse(byte[] json)
     {
@@ -280,7 +280,7 @@ internal sealed class SensorClient : IDisposable
                 foreach (var child in children.EnumerateArray()) Visit(child, hardware, category);
         }
         Visit(document.RootElement, "", "");
-        return new(values, values.Count > 0 ? "LOCAL SENSORS / READ ONLY" : "対応する温度・ファン・電力データなし");
+        return new(values, values.Count > 0 ? "LOCAL SENSORS / READ ONLY" : UiLang.T("対応する温度・ファン・電力データなし", "No supported sensor data"));
     }
     static string Short(string text) => new(text.Where(c => !char.IsControl(c)).Take(120).ToArray());
     public void Dispose() => client.Dispose();

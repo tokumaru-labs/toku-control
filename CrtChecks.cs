@@ -45,7 +45,7 @@ public sealed partial class ConsoleWindow
 
             string[] names = ["SCANLINE", "BLOOM", "RGB EDGE", "NOISE", "VIGNETTE"];
             Slider SliderFor(string name) => Descendants<Slider>(modules["crt"]).Single(s => AutomationProperties.GetName(s) == name);
-            void ClickCrt(string name) => Descendants<Button>(modules["crt"]).Single(b => AutomationProperties.GetName(b) == name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            void ClickCrt(string name) => Descendants<Button>(modules["crt"]).Single(b => (AutomationProperties.GetAutomationId(b) == name || AutomationProperties.GetName(b) == name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             void Zero()
             {
                 settings.Crt = true;
@@ -84,7 +84,7 @@ public sealed partial class ConsoleWindow
             checks["crtOnReenablesSliders"] = names.All(name => SliderFor(name).IsEnabled);
             ClickCrt("RESTORE");
             checks["restoreRefreshesSliders"] = Math.Abs(SliderFor("BLOOM").Value / SliderFor("BLOOM").Maximum - .44) < .001;
-            var dim = Descendants<Button>(this).Single(b => AutomationProperties.GetName(b) == "DIM");
+            var dim = Descendants<Button>(this).Single(b => AutomationProperties.GetAutomationId(b) == "DIM");
             dim.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             checks["dimRefreshesBloomSlider"] = Math.Abs(SliderFor("BLOOM").Value / SliderFor("BLOOM").Maximum - .12) < .001;
             var bloom = SliderFor("BLOOM"); bloom.Value = bloom.Maximum * .70;

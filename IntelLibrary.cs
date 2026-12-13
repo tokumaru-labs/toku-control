@@ -39,7 +39,7 @@ internal sealed class IntelLibrary(string directory)
     {
         try { Adopt(ReadLatest()); Warning = null; }
         catch (Exception ex) when (StorageError(ex))
-        { Warning = "保存データを読めません / " + ex.GetType().Name; }
+        { Warning = UiLang.T("保存データを読めません / ", "Could not read saved data / ") + ex.GetType().Name; }
     }
     public void Store(IntelSource source, IntelBatch batch)
     {
@@ -54,7 +54,7 @@ internal sealed class IntelLibrary(string directory)
         Update(data =>
         {
             var others = data.Saved.Where(b => b.Key != a.Key).ToArray();
-            if (!remove && others.Length >= 64) { Warning = "あとで読むは64件までです。既存の保存を解除してください。"; return null; }
+            if (!remove && others.Length >= 64) { Warning = UiLang.T("あとで読むは64件までです。既存の保存を解除してください。", "Read Later holds 64 articles. Remove a saved article first."); return null; }
             return data with { Saved = remove ? others : [a, .. others] };
         });
     }
@@ -72,7 +72,7 @@ internal sealed class IntelLibrary(string directory)
             File.WriteAllBytes(temp, bytes); File.Move(temp, FileName, true); Adopt(updated); Warning = null;
         }
         catch (Exception ex) when (StorageError(ex))
-        { Warning = "ディスクに保存できません / " + ex.GetType().Name; }
+        { Warning = UiLang.T("ディスクに保存できません / ", "Could not save to disk / ") + ex.GetType().Name; }
         finally { try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
     }
 }

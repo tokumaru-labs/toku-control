@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 
 namespace TokuControl;
@@ -69,10 +70,11 @@ public sealed partial class ConsoleWindow
             var files = all.Single(b => (string)b.Content == "FILE DECK");
             if (files.ContextMenu != null || !files.IsEnabled) return false;
             var buttons = all.Where(b => b != files).ToArray();
-            if (!buttons.Select(b => (string)b.Content).SequenceEqual(LauncherChecks.Targets)) return false;
+            if (!buttons.Select(AutomationProperties.GetAutomationId).SequenceEqual(LauncherChecks.Targets)) return false;
             foreach (var button in buttons)
             {
-                string target = (string)button.Content;
+                string target = AutomationProperties.GetAutomationId(button);
+                if (button.Content as string != UiLang.Caption(target)) return false;
                 requests.Clear(); button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 if (preview ? requests.Count != 0 : requests.Count != 1 || requests[0].Verb != "") return false;
                 bool admin = LauncherChecks.AdminTargets.Contains(target);
@@ -90,7 +92,7 @@ public sealed partial class ConsoleWindow
                 }
             }
             launcher = new QuickLauncher(_ => throw new Win32Exception(1223));
-            var shell = buttons.Single(b => (string)b.Content == "COMMAND PROMPT");
+            var shell = buttons.Single(b => AutomationProperties.GetAutomationId(b) == "COMMAND PROMPT");
             ((MenuItem)shell.ContextMenu!.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             return logs.Lines.Last().Contains(preview ? "preview / launcher disabled" : "launch cancelled");
         }

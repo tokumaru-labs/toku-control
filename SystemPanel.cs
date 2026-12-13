@@ -30,15 +30,15 @@ public sealed partial class ConsoleWindow
         systemPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         systemPanel.ColumnDefinitions.Add(new ColumnDefinition()); systemPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
         var live = Retro.Col(Line("CPU", cpuValue, cpuGraph), Line("RAM", ramValue, ramGraph), Line("DISK\nUSED", diskValue, diskGraph));
-        live.ToolTip = "システム全体 / 1秒更新 / 90秒履歴。DISK USEDはシステムドライブの容量使用率";
+        live.ToolTip = UiLang.T("システム全体 / 1秒更新 / 90秒履歴。DISK USEDはシステムドライブの容量使用率", "System totals / 1 s refresh / 90 s history. DISK USED shows system drive usage.");
         systemPanel.Children.Add(live);
         Grid.SetRow(systemSummary, 1); systemPanel.Children.Add(systemSummary);
-        systemDetailsButton = Retro.Button("SYSTEM / DISPLAYS >", "Windows・PC仕様・モニター情報を広く表示", () => SelectSection("system"));
+        systemDetailsButton = Retro.Button("SYSTEM / DISPLAYS >", UiLang.T("Windows・PC仕様・モニター情報を広く表示", "View Windows, PC and display details"), () => SelectSection("system"));
         Grid.SetRow(systemDetailsButton, 2); systemPanel.Children.Add(systemDetailsButton);
         pcBox = Retro.Box("THIS PC / SYSTEM INFO", new ScrollViewer { Content = pcDetails, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         Grid.SetRow(pcBox, 1); Grid.SetRowSpan(pcBox, 2); systemPanel.Children.Add(pcBox);
         var monitorDock = new DockPanel();
-        systemRefreshButton = Retro.Button("REFRESH INFO", "Windowsのモニター・システム情報を再取得（設定変更なし）", () => _ = RefreshSystemInfoAsync());
+        systemRefreshButton = Retro.Button("REFRESH INFO", UiLang.T("Windowsのモニター・システム情報を再取得（設定変更なし）", "Refresh display and system information without changing settings"), () => _ = RefreshSystemInfoAsync());
         var toolbar = Retro.Col(Retro.Row(systemRefreshButton), systemReadStatus);
         DockPanel.SetDock(toolbar, Dock.Bottom); monitorDock.Children.Add(toolbar);
         monitorDock.Children.Add(new ScrollViewer { Content = displayDetails, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });

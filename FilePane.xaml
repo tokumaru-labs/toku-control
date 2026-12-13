@@ -139,7 +139,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="NAME  /  名前" Width="*" MinWidth="95" Binding="{Binding Name}" ElementStyle="{StaticResource Line}"/>
+                        <DataGridTextColumn x:Name="NameColumn" Header="NAME  /  名前" Width="*" MinWidth="95" Binding="{Binding Name}" ElementStyle="{StaticResource Line}"/>
                         <DataGridTextColumn Header="SIZE" Width="77" MinWidth="77" Binding="{Binding Bytes}" SortMemberPath="Size" ElementStyle="{StaticResource Numeric}"/>
                         <DataGridTextColumn Header="MODIFIED" Width="116" MinWidth="116" Binding="{Binding Date}" SortMemberPath="Modified" ElementStyle="{StaticResource Numeric}"/>
                     </DataGrid.Columns>

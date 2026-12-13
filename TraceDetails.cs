@@ -46,8 +46,8 @@ internal sealed class TraceDetails : Grid
         RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
         RowDefinitions.Add(new() { Height = GridLength.Auto });
         SetColumnSpan(summary, 2); SetRow(summary, 1); Children.Add(summary);
-        Pane("RUN PROFILE", "直近6回  ·  実測 / 設定", chart, 0);
-        Pane("EVENT TAPE", "起動中の記録  ·  新しい順", events, 1);
+        Pane("RUN PROFILE", UiLang.T("直近6回  ·  実測 / 設定", "Last 6 runs  ·  Actual / Set"), chart, 0);
+        Pane("EVENT TAPE", UiLang.T("起動中の記録  ·  新しい順", "This session  ·  Newest first"), events, 1);
     }
 
     void Pane(string title, string hint, StackPanel content, int col)
@@ -96,6 +96,6 @@ internal sealed class TraceDetails : Grid
         }
         int used = history.Runs.Sum(r => r.State == "RUN" ? Math.Max(0, live) : r.Elapsed);
         summary.Text = $"Σ USED {TraceHistory.Clock(used)}   ·   DONE {history.Runs.Count(r => r.State == "DONE")}   CUT {history.Runs.Count(r => r.State == "CUT")}";
-        if (history.Runs.Count == 0) chart.Children.Add(Line("休憩を始めると表示", Retro.Dim, 11));
+        if (history.Runs.Count == 0) chart.Children.Add(Line(UiLang.T("休憩を始めると表示", "Start a break to see results"), Retro.Dim, 11));
     }
 }

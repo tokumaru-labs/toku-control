@@ -3,6 +3,8 @@
 This project has automated checks plus local Windows desktop checks. Passing
 them is not a claim that every audio device, display layout or Windows build is supported.
 
+The language check starts two preview processes with an isolated profile. It tests the selector at the minimum window size, cancel, saved choices, and the main console, guide and FILE DECK in Japanese and English. The service checks cover legacy settings, failed saves and restart arguments.
+
 `verify.ps1` checks the PowerShell probe fixtures and the following fourteen reports.
 
 1. Service checks: settings, bounded log, simulated audio, output-routing behavior and launcher requests/cancellation.

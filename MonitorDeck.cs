@@ -27,7 +27,7 @@ internal sealed class MonitorDeck : StackPanel, IAsyncDisposable
     readonly TextBlock gpuValue = Retro.Label("SAMPLING...", Retro.Green, 20);
     readonly TextBlock gpuMemory = Retro.Label("", Retro.Cyan, 10);
     readonly TextBlock gpuDetail = Retro.Label("", Retro.Dim, 10);
-    readonly TextBlock processDetail = Retro.Label("CPU / PC全体に対する割合", Retro.Dim, 9);
+    readonly TextBlock processDetail = Retro.Label(UiLang.T("CPU / PC全体に対する割合", "CPU / Share of total capacity"), Retro.Dim, 9);
     readonly TextBlock sensorStatus = Retro.Label("", Retro.Amber, 10);
     readonly StackPanel processRows = new(), sensorRows = new();
     readonly MonitorTerminal terminal;
@@ -53,33 +53,33 @@ internal sealed class MonitorDeck : StackPanel, IAsyncDisposable
         globe = new(settings, directory, preview);
         terminal = new(preview);
         choices = [
-            ("network", "通信", () => options.Network, x => options.Network = x),
-            ("processes", "プロセス", () => options.Processes, x => options.Processes = x),
+            ("network", UiLang.T("通信", "Network"), () => options.Network, x => options.Network = x),
+            ("processes", UiLang.T("プロセス", "Processes"), () => options.Processes, x => options.Processes = x),
             ("gpu", "GPU", () => options.Gpu, x => options.Gpu = x),
-            ("sensors", "温度・ファン", () => options.Sensors, x => options.Sensors = x),
-            ("terminal", "端末", () => options.Terminal, x => options.Terminal = x),
-            ("globe", "地球儀", () => options.Globe, x => options.Globe = x),
-            ("pipes", "配線", () => options.Pipes, x => options.Pipes = x)
+            ("sensors", UiLang.T("温度・ファン", "Sensors"), () => options.Sensors, x => options.Sensors = x),
+            ("terminal", UiLang.T("端末", "Terminal"), () => options.Terminal, x => options.Terminal = x),
+            ("globe", UiLang.T("地球儀", "Globe"), () => options.Globe, x => options.Globe = x),
+            ("pipes", UiLang.T("配線", "Pipes"), () => options.Pipes, x => options.Pipes = x)
         ];
         var toolbar = new WrapPanel { Margin = new Thickness(0, 2, 0, 2) };
-        master = Switch("下段を表示", options.Enabled); toolbar.Children.Add(master); switches.Add("enabled", master);
+        master = Switch(UiLang.T("下段を表示", "Show deck"), options.Enabled); toolbar.Children.Add(master); switches.Add("enabled", master);
         master.Click += async (_, _) => await ChangeAsync(null, master);
         foreach (var choice in choices)
         {
             var checkbox = Switch(choice.Label, choice.Get()); toolbar.Children.Add(checkbox); switches.Add(choice.Key, checkbox);
             checkbox.Click += async (_, _) => await ChangeAsync(choice.Key, checkbox);
         }
-        Children.Add(Retro.Box(preview ? "MONITOR DECK / DEMO / ON・OFF" : "MONITOR DECK / ON・OFF", toolbar));
-        Add("network", "NETWORK / TX・RX", Retro.Col(networkValue, networkChart, networkDetail,
-            Retro.Label("受信 ■ GREEN   送信 ■ CYAN\n直近120秒 / アクティブなNICの合計", Retro.Dim, 10)));
-        var sort = new ComboBox { ItemsSource = new[] { "CPU順", "RAM順" }, SelectedIndex = options.SortByMemory ? 1 : 0, Width = 85, Height = 24, Margin = new Thickness(3) };
+        Children.Add(Retro.Box(preview ? UiLang.T("MONITOR DECK / DEMO / ON・OFF", "MONITOR DECK / DEMO / ON/OFF") : UiLang.T("MONITOR DECK / ON・OFF", "MONITOR DECK / ON/OFF"), toolbar));
+        Add("network", UiLang.T("NETWORK / TX・RX", "NETWORK / TX · RX"), Retro.Col(networkValue, networkChart, networkDetail,
+            Retro.Label(UiLang.T("受信 ■ GREEN   送信 ■ CYAN\n直近120秒 / アクティブなNICの合計", "RX ■ GREEN   TX ■ CYAN\nLast 120 s / All active adapters"), Retro.Dim, 10)));
+        var sort = new ComboBox { ItemsSource = new[] { UiLang.T("CPU順", "By CPU"), UiLang.T("RAM順", "By RAM") }, SelectedIndex = options.SortByMemory ? 1 : 0, Width = 85, Height = 24, Margin = new Thickness(3) };
         sort.SelectionChanged += (_, _) => { options.SortByMemory = sort.SelectedIndex == 1; save(); RenderProcesses(); };
         Add("processes", "PROCESSES / TOP 5", Retro.Col(Retro.Row(sort, Retro.Label("CPU %    RAM MiB", Retro.Cyan, 10)), processRows, processDetail));
-        Add("gpu", "GPU / ENGINE・MEMORY", Retro.Col(gpuValue, gpuChart, gpuMemory, gpuDetail));
-        var sensorHelp = Retro.Button("接続方法", "LibreHardwareMonitorのローカル連携について", () => MessageBox.Show(Window.GetWindow(this),
-            "LibreHardwareMonitorの Options → Remote Web Server で、IPを127.0.0.1、ポートを8085に設定して Run をONにしてください。\n\nローカル接続から温度・ファン回転数・電力を読み取ります。\n対応するセンサーだけ表示します。Toku Controlはドライバーの導入やファンの操作を行いません。",
+        Add("gpu", UiLang.T("GPU / ENGINE・MEMORY", "GPU / ENGINE · MEMORY"), Retro.Col(gpuValue, gpuChart, gpuMemory, gpuDetail));
+        var sensorHelp = Retro.Button(UiLang.T("接続方法", "Setup"), UiLang.T("LibreHardwareMonitorのローカル連携について", "Connect to LibreHardwareMonitor locally"), () => MessageBox.Show(Window.GetWindow(this),
+            UiLang.T("LibreHardwareMonitorの Options → Remote Web Server で、IPを127.0.0.1、ポートを8085に設定して Run をONにしてください。\n\nローカル接続から温度・ファン回転数・電力を読み取ります。\n対応するセンサーだけ表示します。Toku Controlはドライバーの導入やファンの操作を行いません。", "In LibreHardwareMonitor, open Options → Remote Web Server. Set IP to 127.0.0.1 and port to 8085, then turn on Run.\n\nToku Control reads supported temperature, fan speed and power sensors locally. It does not install drivers or control fans."),
             "SENSORS / LOCAL CONNECTION", MessageBoxButton.OK, MessageBoxImage.Information));
-        Add("sensors", "SENSORS / TEMP・FAN・POWER", Retro.Col(Retro.Row(sensorHelp, sensorStatus),
+        Add("sensors", UiLang.T("SENSORS / TEMP・FAN・POWER", "SENSORS / TEMP · FAN · POWER"), Retro.Col(Retro.Row(sensorHelp, sensorStatus),
             new ScrollViewer { Content = sensorRows, Height = 130, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
             Retro.Label("LibreHardwareMonitor / 127.0.0.1:8085", Retro.Dim, 9)));
         pipes.Height = 158; globe.ClipToBounds = pipes.ClipToBounds = true;
@@ -103,7 +103,7 @@ internal sealed class MonitorDeck : StackPanel, IAsyncDisposable
     static CheckBox Switch(string label, bool value) => new()
     {
         Content = label, IsChecked = value, Foreground = Retro.Text, VerticalContentAlignment = VerticalAlignment.Center,
-        Margin = new Thickness(5, 4, 12, 4), FontSize = 11, ToolTip = label + "をON/OFF。設定は自動保存されます"
+        Margin = new Thickness(5, 4, 12, 4), FontSize = 11, ToolTip = label + UiLang.T("をON/OFF。設定は自動保存されます", " on/off. Changes are saved automatically.")
     };
     void Add(string key, string title, UIElement content)
     {
@@ -189,18 +189,18 @@ internal sealed class MonitorDeck : StackPanel, IAsyncDisposable
         if (options.Network)
         {
             var n = snapshot.Network;
-            networkValue.Text = n is { Ready: true } ? $"↓ {Rate(n.Received)}\n↑ {Rate(n.Sent)}" : snapshot.NetworkError ?? "SAMPLING / 初回計測中";
+            networkValue.Text = n is { Ready: true } ? $"↓ {Rate(n.Received)}\n↑ {Rate(n.Sent)}" : snapshot.NetworkError ?? UiLang.T("SAMPLING / 初回計測中", "SAMPLING / First reading");
             networkChart.Add(n is { Ready: true } ? n.Received : null, n is { Ready: true } ? n.Sent : null);
-            networkDetail.Text = n is { Ready: true } ? $"{n.Interfaces} NIC / SCALE {Rate(networkChart.Scale)}" : "2秒ごとに更新";
+            networkDetail.Text = n is { Ready: true } ? $"{n.Interfaces} NIC / SCALE {Rate(networkChart.Scale)}" : UiLang.T("2秒ごとに更新", "Updates every 2 s");
         }
-        if (options.Processes) { processValues = snapshot.Processes; RenderProcesses(); processDetail.Text = snapshot.ProcessError ?? "CPU: PC全体 / RAM: Working set\nアクセス可能なプロセスのみ"; }
+        if (options.Processes) { processValues = snapshot.Processes; RenderProcesses(); processDetail.Text = snapshot.ProcessError ?? UiLang.T("CPU: PC全体 / RAM: Working set\nアクセス可能なプロセスのみ", "CPU: total / RAM: working set\nAccessible processes only"); }
         if (options.Gpu)
         {
             var gpu = snapshot.Gpu;
             gpuValue.Text = gpu?.Busy is double busyValue ? $"{busyValue:0.0}%" : "N/A";
             gpuChart.Add(gpu?.Busy);
-            gpuMemory.Text = $"専用 {Memory(gpu?.DedicatedBytes)} / 共有 {Memory(gpu?.SharedBytes)}";
-            gpuDetail.Text = (gpu?.Status ?? "GPUカウンター非対応") + "\nメモリ: 全GPUの使用量合計";
+            gpuMemory.Text = (UiLang.En ? $"Local {Memory(gpu?.DedicatedBytes)} / Shared {Memory(gpu?.SharedBytes)}" : $"専用 {Memory(gpu?.DedicatedBytes)} / 共有 {Memory(gpu?.SharedBytes)}");
+            gpuDetail.Text = (gpu?.Status ?? UiLang.T("GPUカウンター非対応", "GPU counters unavailable")) + UiLang.T("\nメモリ: 全GPUの使用量合計", "\nMemory: total across GPUs");
         }
         if (options.Sensors && snapshot.Sensors is { } sensors)
         {
@@ -208,7 +208,7 @@ internal sealed class MonitorDeck : StackPanel, IAsyncDisposable
             sensorRows.Children.Clear();
             foreach (var reading in sensors.Values)
                 sensorRows.Children.Add(Retro.Label($"{reading.Kind} {reading.Value}  {reading.Name}", reading.Kind == "TEMP" ? Retro.Amber : Retro.Cyan, 10));
-            if (sensors.Values.Count == 0) sensorRows.Children.Add(Retro.Label("「接続方法」から連携を設定できます。\n温度・ファン・電力は対応機種のみ表示。", Retro.Dim, 11));
+            if (sensors.Values.Count == 0) sensorRows.Children.Add(Retro.Label(UiLang.T("「接続方法」から連携を設定できます。\n温度・ファン・電力は対応機種のみ表示。", "Select Setup to connect.\nSensor data depends on hardware."), Retro.Dim, 11));
         }
     }
     void RenderProcesses()

@@ -2,6 +2,7 @@
 
 ## 0.6.0 - 2026-12-13
 
+- Switch the interface between Japanese and English from the top of the console. Save for the next launch or restart now when idle.
 - Open FILE DECK from Quick Launch or the sidebar. Browse one, two or four panes with tabs, favorites, filters and image or text previews. The transfer indicator shows the destination for copy and move operations.
 - Common images, PDFs, plain text, audio and video open directly in their associated apps. Other file types, including programs, scripts and shortcuts, still require confirmation.
 - The clock and audio meter remember individual moves and restore their attachment to the main window at startup. Improved positioning on displays with different scale factors.

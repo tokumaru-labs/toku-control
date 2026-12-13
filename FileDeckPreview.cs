@@ -15,15 +15,15 @@ internal static class FileDeckPreview
 
     public static async Task<FrameworkElement> Load(DeckItem item)
     {
-        if (!Supports(item)) throw new IOException("プレビュー対象外です。");
+        if (!Supports(item)) throw new IOException(UiLang.T("プレビュー対象外です。", "Preview is unavailable for this file type."));
         if (Picture(item.Kind))
         {
             var image = await Task.Run(() =>
             {
                 using var stream = File.OpenRead(item.Path);
-                if (stream.Length > 32 * 1024 * 1024) throw new IOException("画像のプレビューは32 MBまでです。");
+                if (stream.Length > 32 * 1024 * 1024) throw new IOException(UiLang.T("画像のプレビューは32 MBまでです。", "Image previews are limited to 32 MB."));
                 var meta = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
-                if ((long)meta.PixelWidth * meta.PixelHeight > 48_000_000) throw new IOException("画像の解像度が大きすぎます。");
+                if ((long)meta.PixelWidth * meta.PixelHeight > 48_000_000) throw new IOException(UiLang.T("画像の解像度が大きすぎます。", "Image resolution is too high for preview."));
                 stream.Position = 0;
                 var bitmap = new BitmapImage(); bitmap.BeginInit();
                 bitmap.CacheOption = BitmapCacheOption.OnLoad; bitmap.StreamSource = stream;
@@ -40,7 +40,7 @@ internal static class FileDeckPreview
             const int limit = 64 * 1024;
             char[] chars = new char[limit + 1];
             int read = reader.ReadBlock(chars, 0, chars.Length);
-            return new string(chars, 0, Math.Min(limit, read)) + (read > limit ? "\n… [先頭 64K 文字を表示]" : "");
+            return new string(chars, 0, Math.Min(limit, read)) + (read > limit ? UiLang.T("\n… [先頭 64K 文字を表示]", "\n… [First 64K characters shown]") : "");
         });
         return new TextBox { Text = text, IsReadOnly = true, FontSize = 14, Background = Retro.Panel, Foreground = Retro.Text,
             BorderThickness = new Thickness(0), Padding = new Thickness(12), FontFamily = new FontFamily("Consolas, Yu Gothic UI"),

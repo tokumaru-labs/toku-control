@@ -9,6 +9,12 @@ function Run-Check([string[]]$Arguments) {
     $tokuProcess = Start-Process -FilePath $Executable -ArgumentList $Arguments -PassThru -Wait -WindowStyle Hidden
     if ($tokuProcess.ExitCode -ne 0) { throw "Verification failed: $($tokuProcess.ExitCode)" }
 }
+$languageDir = Join-Path $tokuResults ('language-' + [guid]::NewGuid().ToString('N'))
+foreach ($language in @('ja', 'en')) {
+    Run-Check @('--preview', '--data-dir', ('"' + (Join-Path $languageDir 'profile') + '"'), '--language-check-dir', ('"' + $languageDir + '"'))
+    $report = Get-Content -LiteralPath (Join-Path $languageDir "$language.json") -Raw | ConvertFrom-Json
+    if ($report.passed -ne $true) { throw "Language check failed: $language" }
+}
 # Native mode reads audio/system data only. Simulated mode tests writes against its own backend.
 Run-Check @('--self-test', '--result', ('"' + (Join-Path $tokuResults 'service-checks.json') + '"'))
 Run-Check @('--preview', '--data-dir', ('"' + (Join-Path $tokuResults 'file-state') + '"'), '--file-deck-check-dir', ('"' + (Join-Path $tokuResults 'file-deck') + '"'))
@@ -28,4 +34,4 @@ foreach ($tokuReport in @('service-checks.json', 'file-deck\file-deck-checks.jso
     $tokuResult = Get-Content -LiteralPath (Join-Path $tokuResults $tokuReport) -Raw | ConvertFrom-Json
     if ($tokuResult.passed -ne $true) { throw "Failed report: $tokuReport" }
 }
-Write-Output 'PASS: service, File Deck, native UI read-only, simulated UI, module buttons, CRT controls/rendering, module layout, updater, Security Radar, Intel Stream, Clock/Nemumaru and startup path/bounds checks.'
+Write-Output 'PASS: Japanese/English, service, File Deck, native UI read-only, simulated UI, module buttons, CRT controls/rendering, module layout, updater, Security Radar, Intel Stream, Clock/Nemumaru and startup path/bounds checks.'

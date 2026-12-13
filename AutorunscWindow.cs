@@ -13,8 +13,8 @@ internal sealed class AutorunscWindow : Window
 
     readonly bool preview;
     readonly Button scan, import, reference, cancel;
-    readonly TextBlock status = Retro.Label("未取得", Retro.Cyan, 12);
-    readonly TextBlock baselineLabel = Retro.Label("比較基準なし", Retro.Dim, 12);
+    readonly TextBlock status = Retro.Label(UiLang.T("未取得", "Not read"), Retro.Cyan, 12);
+    readonly TextBlock baselineLabel = Retro.Label(UiLang.T("比較基準なし", "No reference"), Retro.Dim, 12);
     readonly DataGrid table = new()
     {
         IsReadOnly = true, AutoGenerateColumns = false, CanUserAddRows = false,
@@ -39,21 +39,21 @@ internal sealed class AutorunscWindow : Window
         Title = "Autorunsc · Security Radar"; Width = 940; Height = 520; MinWidth = 510; MinHeight = 300;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = Retro.Background;
         var root = new DockPanel { Margin = new Thickness(10) };
-        scan = Retro.Button("EXEを選んで取得", "Microsoft の Autorunsc 14.3 を通常権限で1回だけ実行", () => Choose(true));
-        import = Retro.Button("CSV読込", "保存済みのローカルCSVを開く", () => Choose(false));
-        reference = Retro.Button("比較基準にする", "表示中の取得結果をこのウィンドウの比較基準にする", SetReference);
-        cancel = Retro.Button("中止", "実行中の取得を中止", () => reading?.Cancel());
+        scan = Retro.Button(UiLang.T("EXEを選んで取得", "Run EXE once"), UiLang.T("Microsoft の Autorunsc 14.3 を通常権限で1回だけ実行", "Run Microsoft Autorunsc 14.3 once without elevation"), () => Choose(true));
+        import = Retro.Button(UiLang.T("CSV読込", "Import CSV"), UiLang.T("保存済みのローカルCSVを開く", "Open a saved local CSV file"), () => Choose(false));
+        reference = Retro.Button(UiLang.T("比較基準にする", "Set reference"), UiLang.T("表示中の取得結果をこのウィンドウの比較基準にする", "Use the current results as this window's reference"), SetReference);
+        cancel = Retro.Button(UiLang.T("中止", "Cancel"), UiLang.T("実行中の取得を中止", "Stop the current read"), () => reading?.Cancel());
         var buttons = new WrapPanel();
         foreach (var button in new[] { scan, import, reference, cancel }) buttons.Children.Add(button);
-        var header = Retro.Col(Retro.Label("自動起動項目 / AUTORUNSC", Retro.Green, 16),
-            Retro.Label(preview ? "プレビューではこの PC の取得・ファイル読込は無効です。" :
-                "Microsoft から別途入手した EXE で1回取得、または保存済み CSV を読込。初回の利用条件はご自身で確認してください。", Retro.Text, 12),
-            Retro.Label("CSV読込は登録先にアクセスしません。EXE取得では、登録に含まれる共有先をWindowsが参照する場合があります。", Retro.Dim, 12),
-            Retro.Label("同じPC・アカウント・取得条件の結果を比較してください。差分は登録内容の変化を示します。", Retro.Text, 12),
+        var header = Retro.Col(Retro.Label(UiLang.T("自動起動項目 / AUTORUNSC", "STARTUP ITEMS / AUTORUNSC"), Retro.Green, 16),
+            Retro.Label(preview ? UiLang.T("プレビューではこの PC の取得・ファイル読込は無効です。", "Preview mode does not read this PC or import files.") :
+                UiLang.T("Microsoft から別途入手した EXE で1回取得、または保存済み CSV を読込。初回の利用条件はご自身で確認してください。", "Run the EXE from Microsoft once or open a saved CSV. Review the license on first use."), Retro.Text, 12),
+            Retro.Label(UiLang.T("CSV読込は登録先にアクセスしません。EXE取得では、登録に含まれる共有先をWindowsが参照する場合があります。", "CSV import does not access listed paths. Running the EXE may cause Windows to access network shares listed in entries."), Retro.Dim, 12),
+            Retro.Label(UiLang.T("同じPC・アカウント・取得条件の結果を比較してください。差分は登録内容の変化を示します。", "Compare results from the same PC, account and settings. Differences show changes to entries."), Retro.Text, 12),
             buttons, baselineLabel, status);
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
-        foreach (var (label, field) in new[] { ("表示", "Kind"), ("項目", "Entry"), ("登録場所", "Location"),
-            ("プロファイル", "Profile"), ("分類", "Category"), ("有効", "Enabled"), ("実行ファイル", "Image"), ("コマンド", "Command") })
+        foreach (var (label, field) in new[] { (UiLang.T("表示", "Status"), "Kind"), (UiLang.T("項目", "Entry"), "Entry"), (UiLang.T("登録場所", "Location"), "Location"),
+            (UiLang.T("プロファイル", "Profile"), "Profile"), (UiLang.T("分類", "Category"), "Category"), (UiLang.T("有効", "Enabled"), "Enabled"), (UiLang.T("実行ファイル", "Image"), "Image"), (UiLang.T("コマンド", "Command"), "Command") })
             table.Columns.Add(new DataGridTextColumn { Header = label, Binding = new Binding(field), MaxWidth = 700 });
         root.Children.Add(table); Content = root;
         Closed += (_, _) => { closed = true; reading?.Cancel(); };
@@ -76,7 +76,7 @@ internal sealed class AutorunscWindow : Window
         if (preview || reading != null) return;
         var dialog = new OpenFileDialog
         {
-            Title = collect ? "選んだ Autorunsc で1回取得" : "Autorunsc CSV を選択",
+            Title = collect ? UiLang.T("選んだ Autorunsc で1回取得", "Run the selected Autorunsc once") : UiLang.T("Autorunsc CSV を選択", "Choose an Autorunsc CSV file"),
             Filter = collect ? "Autorunsc 14.3|autorunsc64.exe;autorunsc.exe" : "Autorunsc CSV|*.csv",
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             AddToRecent = false, DereferenceLinks = false
@@ -88,18 +88,18 @@ internal sealed class AutorunscWindow : Window
     {
         if (closed || preview || reading != null) return;
         using var cancelSource = new CancellationTokenSource();
-        reading = cancelSource; Controls(); status.Text = "読み取り中…";
+        reading = cancelSource; Controls(); status.Text = UiLang.T("読み取り中…", "Reading…");
         try
         {
             var data = await Task.Run(() => AutorunscReader.Read(file, collect, cancelSource.Token));
             cancelSource.Token.ThrowIfCancellationRequested();
             if (closed) return;
             latest = data;
-            lastRead = (collect ? "EXE 取得" : "CSV 読込") + $" {DateTime.Now:HH:mm:ss} · {data.Count} 件";
+            lastRead = (collect ? UiLang.T("EXE 取得", "EXE scan") : UiLang.T("CSV 読込", "CSV import")) + (UiLang.En ? $" {DateTime.Now:HH:mm:ss} · {data.Count} entries" : $" {DateTime.Now:HH:mm:ss} · {data.Count} 件");
             Display();
         }
-        catch (OperationCanceledException) { status.Text = "中止しました。前回の結果と基準を保持します。"; }
-        catch (Exception ex) { status.Text = "取得失敗（前回の結果と基準を保持） " + ex.Message; }
+        catch (OperationCanceledException) { status.Text = UiLang.T("中止しました。前回の結果と基準を保持します。", "Cancelled. Previous results and reference kept."); }
+        catch (Exception ex) { status.Text = UiLang.T("取得失敗（前回の結果と基準を保持） ", "Read failed. Previous results and reference kept. ") + ex.Message; }
         finally { reading = null; if (!closed) Controls(); }
     }
 
@@ -107,7 +107,7 @@ internal sealed class AutorunscWindow : Window
     {
         if (latest == null) return;
         baseline = latest;
-        baselineLabel.Text = "比較基準 " + lastRead + "（この画面を閉じるまで）";
+        baselineLabel.Text = UiLang.T("比較基準 ", "Reference: ") + lastRead + UiLang.T("（この画面を閉じるまで）", " (until this window closes)");
         Display();
     }
 
@@ -118,18 +118,24 @@ internal sealed class AutorunscWindow : Window
             new(kind, id.Entry, id.Location, id.Profile, id.Category, value.Enabled, value.Image, value.Command);
         if (baseline == null || ReferenceEquals(baseline, latest))
         {
-            status.Text = lastRead + " · 取得範囲の一覧";
-            table.ItemsSource = latest.Select(i => Row("一覧", i.Identity, i.Value)).ToList();
+            status.Text = lastRead + UiLang.T(" · 取得範囲の一覧", " · All entries in scope");
+            table.ItemsSource = latest.Select(i => Row(UiLang.T("一覧", "Entry"), i.Identity, i.Value)).ToList();
             return;
         }
         var changes = AutorunscSnapshot.Compare(baseline, latest);
         var rows = new List<DisplayRow>();
         foreach (var change in changes)
         {
-            if (change.Before != null) rows.Add(Row(change.Kind == "変更" ? "変更前" : change.Kind, change.Identity, change.Before));
-            if (change.After != null) rows.Add(Row(change.Kind == "変更" ? "変更後" : change.Kind, change.Identity, change.After));
+            string label = (UiLang.En, change.Kind) switch
+            {
+                (true, "追加") => "Added",
+                (true, "削除") => "Removed",
+                _ => change.Kind
+            };
+            if (change.Before != null) rows.Add(Row(change.Kind == "変更" ? UiLang.T("変更前", "Before") : label, change.Identity, change.Before));
+            if (change.After != null) rows.Add(Row(change.Kind == "変更" ? UiLang.T("変更後", "After") : label, change.Identity, change.After));
         }
-        status.Text = lastRead + $" · 基準との差分 {changes.Count} 件";
+        status.Text = lastRead + (UiLang.En ? $" · Changes since reference: {changes.Count}" : $" · 基準との差分 {changes.Count} 件");
         table.ItemsSource = rows;
     }
 }

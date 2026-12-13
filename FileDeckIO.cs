@@ -20,7 +20,7 @@ internal static class FileDeckIO
     public static string FolderPath(string path)
     {
         if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\?\") || path.StartsWith(@"\\.\"))
-            throw new IOException("ドライブ名を含むフォルダーのフルパスを指定してください。");
+            throw new IOException(UiLang.T("ドライブ名を含むフォルダーのフルパスを指定してください。", "Enter a full folder path including the drive letter."));
         return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
     }
 
@@ -45,14 +45,14 @@ internal static class FileDeckIO
         if (string.IsNullOrWhiteSpace(name) || name.Length > 255 || name.EndsWith('.') || name.EndsWith(' ') ||
             name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
             Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[0-9¹²³]|LPT[0-9¹²³]) *(\.|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-            throw new IOException("有効な名前を入力してください。パス・予約名・末尾のピリオドや空白は使えません。");
+            throw new IOException(UiLang.T("有効な名前を入力してください。パス・予約名・末尾のピリオドや空白は使えません。", "Enter a valid name. Avoid paths, reserved names, trailing periods or spaces."));
         return Path.Combine(FolderPath(folder), name);
     }
 
     static void EnsureFree(string path)
     {
         if (File.Exists(path) || Directory.Exists(path))
-            throw new IOException("同名の項目があります。上書きせず中止しました。\n" + path);
+            throw new IOException(UiLang.T("同名の項目があります。上書きせず中止しました。\n", "An item with that name already exists. Stopped without overwriting.\n") + path);
     }
 
     // Unlike Directory.CreateDirectory, fail if someone has created the target meanwhile.
@@ -70,9 +70,9 @@ internal static class FileDeckIO
         var attr = File.GetAttributes(source.Path);
         if (attr.HasFlag(FileAttributes.Directory) != source.Folder ||
             (attr & (FileAttributes.Hidden | FileAttributes.System)) != 0)
-            throw new IOException("内容が変わりました。更新して選び直してください。");
+            throw new IOException(UiLang.T("内容が変わりました。更新して選び直してください。", "Contents changed. Refresh and select again."));
         if (attr.HasFlag(FileAttributes.ReparsePoint) && new FileInfo(source.Path).LinkTarget != null)
-            throw new IOException("リンクの操作にはエクスプローラーを使用してください。\n" + source.Path);
+            throw new IOException(UiLang.T("リンクの操作にはエクスプローラーを使用してください。\n", "Use File Explorer to work with links.\n") + source.Path);
     }
 
     static void Move(DeckItem item, string to)
@@ -95,7 +95,7 @@ internal static class FileDeckIO
         for (var dir = new DirectoryInfo(target); dir != null; dir = dir.Parent)
         {
             if (Paths.Equals(dir.FullName, source.Path) || dir.LinkTarget != null)
-                throw new IOException("自分自身・配下のフォルダー・リンク先は転送先にできません。");
+                throw new IOException(UiLang.T("自分自身・配下のフォルダー・リンク先は転送先にできません。", "The destination cannot be the source, one of its subfolders or a link target."));
         }
     }
 
@@ -110,7 +110,7 @@ internal static class FileDeckIO
             foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos())
             {
                 if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
-                    throw new IOException("リンクやクラウドの特殊項目を含むフォルダーはエクスプローラーでコピーしてください。");
+                    throw new IOException(UiLang.T("リンクやクラウドの特殊項目を含むフォルダーはエクスプローラーでコピーしてください。", "Use File Explorer to copy folders containing links or special cloud items."));
                 entries.Add((Path.GetRelativePath(from, entry.FullName), entry is DirectoryInfo));
                 if (entry is DirectoryInfo) pending.Push(entry.FullName);
             }
@@ -132,11 +132,11 @@ internal static class FileDeckIO
         foreach (var item in items)
         {
             Verify(item);
-            if (!names.Add(item.Name)) throw new IOException("同名の項目が選択されています。");
+            if (!names.Add(item.Name)) throw new IOException(UiLang.T("同名の項目が選択されています。", "Multiple selected items have the same name."));
             CheckTarget(item, folder);
             EnsureFree(Child(folder, item.Name));
             if (move && !Paths.Equals(Path.GetPathRoot(folder), Path.GetPathRoot(item.Path)))
-                throw new IOException("ドライブをまたぐ移動はエクスプローラーを使用してください。");
+                throw new IOException(UiLang.T("ドライブをまたぐ移動はエクスプローラーを使用してください。", "Use File Explorer to move items between drives."));
         }
         int done = 0;
         try
@@ -153,7 +153,7 @@ internal static class FileDeckIO
         }
         catch (Exception e)
         {
-            throw new IOException($"{done}/{items.Length} 件完了。途中まで処理された項目も確認してください。\n{e.Message}", e);
+            throw new IOException((UiLang.En ? $"{done}/{items.Length} completed. Check for partially processed items too.\n{e.Message}" : $"{done}/{items.Length} 件完了。途中まで処理された項目も確認してください。\n{e.Message}"), e);
         }
     }
 
@@ -168,21 +168,21 @@ internal static class FileDeckIO
     public static void OpenAssociated(string path, Func<string, bool> confirm, Action<ProcessStartInfo> launch)
     {
         var file = new FileInfo(path);
-        if (!file.Exists) throw new IOException("ファイルが見つかりません。Ctrl+R で更新してください。");
+        if (!file.Exists) throw new IOException(UiLang.T("ファイルが見つかりません。Ctrl+R で更新してください。", "File not found. Press Ctrl+R to refresh."));
         bool viewer = OpensInViewer(file.FullName);
         if (viewer && file.Attributes.HasFlag(FileAttributes.ReparsePoint))
         {
             try { viewer = file.LinkTarget == null; }
             catch (IOException) { viewer = false; }
         }
-        if (!viewer && !confirm("関連付けられたアプリで開きますか？\n実行可能なファイルの場合はプログラムが起動します。\n\n" + file.FullName)) return;
+        if (!viewer && !confirm(UiLang.T("関連付けられたアプリで開きますか？\n実行可能なファイルの場合はプログラムが起動します。\n\n", "Open in the associated app?\nIf this file is executable, a program will run.\n\n") + file.FullName)) return;
         launch(new ProcessStartInfo(file.FullName) { UseShellExecute = true });
     }
 
     public static ProcessStartInfo Explorer(string directory)
     {
         string path = FolderPath(directory);
-        if (!Directory.Exists(path)) throw new DirectoryNotFoundException("フォルダーが見つかりません。更新してください。");
+        if (!Directory.Exists(path)) throw new DirectoryNotFoundException(UiLang.T("フォルダーが見つかりません。更新してください。", "Folder not found. Refresh the view."));
         // Never shell-execute the browsed path. Give Explorer an explicitly directory-only argument.
         return new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"))
         {
@@ -203,7 +203,7 @@ internal static class FileDeckIO
         {
             Verify(item);
             if (new DriveInfo(Path.GetPathRoot(item.Path)!).DriveType != DriveType.Fixed)
-                throw new IOException("ごみ箱への移動はローカル固定ドライブだけに対応しています。");
+                throw new IOException(UiLang.T("ごみ箱への移動はローカル固定ドライブだけに対応しています。", "Only local fixed drives support moving items to the Recycle Bin."));
         }
         RecycleOperation.Run(items, owner);
     }
@@ -259,7 +259,7 @@ internal static class RecycleOperation
             }
             operation.PerformOperations();
             operation.GetAnyOperationsAborted(out var aborted);
-            if (aborted) throw new IOException("一部または全部の処理がキャンセルされました。内容を確認してください。");
+            if (aborted) throw new IOException(UiLang.T("一部または全部の処理がキャンセルされました。内容を確認してください。", "Some or all operations were cancelled. Check the results."));
         }
         finally { Marshal.FinalReleaseComObject(operation); }
     }

@@ -135,9 +135,9 @@ public class RetroWindow : Window
         Layout.SizeChanged += (_, _) => UpdateEffectPixelSize();
         var header = new DockPanel { Background = Retro.Title, Height = 28, LastChildFill = true };
         var controls = new StackPanel { Orientation = Orientation.Horizontal };
-        var pin = Retro.Button(main ? "_" : "P", main ? "最小化" : "この小窓の最前面固定", () => { if (main) WindowState = WindowState.Minimized; else { Topmost = !Topmost; OnPin?.Invoke(); } });
+        var pin = Retro.Button(main ? "_" : "P", main ? UiLang.T("最小化", "Minimize") : UiLang.T("この小窓の最前面固定", "Toggle always on top"), () => { if (main) WindowState = WindowState.Minimized; else { Topmost = !Topmost; OnPin?.Invoke(); } });
         pin.MinHeight = 20; pin.Width = 24; pin.Margin = new Thickness(1, 3, 1, 3);
-        var close = Retro.Button("x", key == "files" ? "FILE DECK を閉じる" : main ? "アプリと全小窓を終了" : "小窓を閉じる", Close); close.MinHeight = 20; close.Width = 24; close.Margin = pin.Margin;
+        var close = Retro.Button("x", key == "files" ? UiLang.T("FILE DECK を閉じる", "Close FILE DECK") : main ? UiLang.T("アプリと全小窓を終了", "Quit the app and close all modules") : UiLang.T("小窓を閉じる", "Close module"), Close); close.MinHeight = 20; close.Width = 24; close.Margin = pin.Margin;
         controls.Children.Add(pin); controls.Children.Add(close); DockPanel.SetDock(controls, Dock.Right); header.Children.Add(controls);
         var name = Retro.Label("▣ " + title, Retro.Text, 13); name.Margin = new Thickness(7, 0, 0, 0); header.Children.Add(name);
         name.MouseLeftButtonDown += (_, e) =>

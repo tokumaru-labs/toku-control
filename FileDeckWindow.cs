@@ -63,10 +63,10 @@ internal sealed class FileDeckWindow : RetroWindow
         var layouts = Retro.Row(Retro.Label("PANES", Retro.Dim, 11));
         foreach (int n in new[] { 1, 2, 4 })
         {
-            var button = Retro.Button($" {n} ", n + " 分割に切り替え", () => SetMode(n));
+            var button = Retro.Button($" {n} ", n + UiLang.T(" 分割に切り替え", " pane layout"), () => SetMode(n));
             layouts.Children.Add(modes[n] = button);
         }
-        route = Retro.Button("", "4分割時はクリックで転送先を変更", () =>
+        route = Retro.Button("", UiLang.T("4分割時はクリックで転送先を変更", "Click to change the destination in four-pane mode"), () =>
         {
             do { target = (target + 1) % Count; } while (target == active && Count > 1);
             Sync();
@@ -79,31 +79,31 @@ internal sealed class FileDeckWindow : RetroWindow
             var b = Retro.Button(label, tip, () => _ = Execute(command));
             actions.Add(command, b); to.Children.Add(b);
         }
-        Add(tools, Command.Explorer, "EXPLORER", "作業中のフォルダーをエクスプローラーで開く");
-        Add(tools, Command.Shell, ">_ PS", "ここで Windows PowerShell を別ウィンドウで起動");
-        pin = Retro.Button("PIN", "最前面に固定", () => { Topmost = !Topmost; Sync(); });
+        Add(tools, Command.Explorer, "EXPLORER", UiLang.T("作業中のフォルダーをエクスプローラーで開く", "Open the active folder in File Explorer"));
+        Add(tools, Command.Shell, ">_ PS", UiLang.T("ここで Windows PowerShell を別ウィンドウで起動", "Open a separate Windows PowerShell window here"));
+        pin = Retro.Button("PIN", UiLang.T("最前面に固定", "Keep on top"), () => { Topmost = !Topmost; Sync(); });
         tools.Children.Add(pin);
-        tools.Children.Add(Retro.Button("□", "最大化 / 元に戻す", () =>
+        tools.Children.Add(Retro.Button("□", UiLang.T("最大化 / 元に戻す", "Maximize / Restore"), () =>
             WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized));
         DockPanel.SetDock(tools, Dock.Right); bar.Children.Add(tools);
         transfer.TextWrapping = TextWrapping.NoWrap; transfer.TextTrimming = TextTrimming.CharacterEllipsis;
         bar.Children.Add(transfer);
         DockPanel.SetDock(bar, Dock.Top); work.Children.Add(bar);
         var commands = new UniformGrid { Rows = 1, Margin = new Thickness(3, 1, 3, 2) };
-        Add(commands, Command.Rename, "F2  名前変更", "選択した項目の名前を変更");
-        Add(commands, Command.View, "F3  表示", "画像・テキストをプレビュー。PDFなどは既定のアプリで開く");
-        Add(commands, Command.Copy, "F5  コピー", "表示中の転送先にコピー / 上書きなし");
-        Add(commands, Command.Move, "F6  移動", "表示中の転送先に移動 / 上書きなし");
-        Add(commands, Command.Create, "F7  新規", "新しいフォルダーを作成");
-        Add(commands, Command.Recycle, "Del  ごみ箱", "選択した項目をごみ箱へ");
+        Add(commands, Command.Rename, UiLang.T("F2  名前変更", "F2  Rename"), UiLang.T("選択した項目の名前を変更", "Rename the selected item"));
+        Add(commands, Command.View, UiLang.T("F3  表示", "F3  View"), UiLang.T("画像・テキストをプレビュー。PDFなどは既定のアプリで開く", "Preview images and text. Open PDFs and other supported files in the default app."));
+        Add(commands, Command.Copy, UiLang.T("F5  コピー", "F5  Copy"), UiLang.T("表示中の転送先にコピー / 上書きなし", "Copy to the indicated destination without overwriting"));
+        Add(commands, Command.Move, UiLang.T("F6  移動", "F6  Move"), UiLang.T("表示中の転送先に移動 / 上書きなし", "Move to the indicated destination without overwriting"));
+        Add(commands, Command.Create, UiLang.T("F7  新規", "F7  New"), UiLang.T("新しいフォルダーを作成", "Create a folder"));
+        Add(commands, Command.Recycle, UiLang.T("Del  ごみ箱", "Del  Recycle"), UiLang.T("選択した項目をごみ箱へ", "Move selected items to the Recycle Bin"));
         actions[Command.Recycle].Foreground = Retro.Red;
         DockPanel.SetDock(commands, Dock.Bottom); work.Children.Add(commands);
         work.Children.Add(panels); Layout.Children.Add(work);
-        Footer.Text = preview ? "PREVIEW   /   読み取り専用・外部起動なし" :
-            "Tab  ペイン切替    Ctrl+L  パス    Ctrl+F  絞り込み    Ctrl+T / W  タブ    Ctrl+R  更新";
+        Footer.Text = preview ? UiLang.T("PREVIEW   /   読み取り専用・外部起動なし", "PREVIEW   /   Read only · External apps disabled") :
+            UiLang.T("Tab  ペイン切替    Ctrl+L  パス    Ctrl+F  絞り込み    Ctrl+T / W  タブ    Ctrl+R  更新", "Tab  Switch pane    Ctrl+L  Path    Ctrl+F  Filter    Ctrl+T / W  Tabs    Ctrl+R  Refresh");
         Footer.Foreground = Retro.Brush("#9CB6D7");
         PreviewKeyDown += OnShortcut;
-        Closing += (_, e) => { if (Busy) { e.Cancel = true; Footer.Text = "処理中です。完了までお待ちください。"; } };
+        Closing += (_, e) => { if (Busy) { e.Cancel = true; Footer.Text = UiLang.T("処理中です。完了までお待ちください。", "Working. Wait for the operation to finish."); } };
         Closed += (_, _) => { foreach (var p in panes) p.Stop(); };
         SetMode(2);
     }
@@ -148,7 +148,7 @@ internal sealed class FileDeckWindow : RetroWindow
         bool canTransfer = Count > 1 && Destination.Ready && !FileDeckIO.Paths.Equals(Active.Folder, Destination.Folder);
         route.Content = Count == 1 ? $"[{Active.Id}]" : $" {Active.Id} → {Destination.Id} " + (Count == 4 ? "▾" : "");
         route.Foreground = Retro.Green; route.IsHitTestVisible = Count == 4; route.Focusable = Count == 4;
-        transfer.Text = Count == 1 ? "SINGLE" : canTransfer ? "転送先  " + new DirectoryInfo(Destination.Folder).Name : "転送先を確認";
+        transfer.Text = Count == 1 ? "SINGLE" : canTransfer ? UiLang.T("転送先  ", "To  ") + new DirectoryInfo(Destination.Folder).Name : UiLang.T("転送先を確認", "Check destination");
         transfer.ToolTip = Count == 1 ? Active.Folder : Destination.Folder;
         foreach (var (command, button) in actions)
         {
@@ -168,7 +168,7 @@ internal sealed class FileDeckWindow : RetroWindow
         if (Preview || Busy) return;
         if (Favorites.RemoveAll(p => FileDeckIO.Paths.Equals(p, folder)) == 0)
         {
-            if (Favorites.Count == 32) { Footer.Text = "お気に入りは32件までです。"; return; }
+            if (Favorites.Count == 32) { Footer.Text = UiLang.T("お気に入りは32件までです。", "Limit of 32 favorites reached."); return; }
             Favorites.Add(folder);
         }
         save();
@@ -229,7 +229,7 @@ internal sealed class FileDeckWindow : RetroWindow
         if (!FileDeckPreview.Supports(item))
         {
             if (!Preview) OpenFile(item);
-            else Footer.Text = "この種類はプレビュー対象外です。";
+            else Footer.Text = UiLang.T("この種類はプレビュー対象外です。", "No preview for this file type.");
             return;
         }
         try
@@ -238,7 +238,7 @@ internal sealed class FileDeckWindow : RetroWindow
             if (!IsVisible) return;
             var dialog = new RetroWindow("view", "FILE DECK   /   PREVIEW", Math.Min(850, ActualWidth - 20), Math.Min(640, ActualHeight - 20))
                 { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-            dialog.Footer.Text = "ESC  閉じる    /    " + item.Name;
+            dialog.Footer.Text = UiLang.T("ESC  閉じる    /    ", "ESC  Close    /    ") + item.Name;
             dialog.Layout.Children.Add(visual); dialog.ShowDialog();
         }
         catch (Exception e) { if (IsVisible) Error(e); }
@@ -250,12 +250,12 @@ internal sealed class FileDeckWindow : RetroWindow
             { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var field = new TextBox { Text = name, Margin = new Thickness(8), Padding = new Thickness(5), FontSize = 14,
             Background = Retro.Panel, Foreground = Retro.Text, CaretBrush = Retro.Cyan };
-        var accept = Retro.Button("  OK  ", "決定", () => dialog.DialogResult = true);
+        var accept = Retro.Button("  OK  ", UiLang.T("決定", "Confirm"), () => dialog.DialogResult = true);
         accept.IsDefault = true;
-        var buttons = Retro.Row(accept, Retro.Button("キャンセル", "戻る", () => dialog.DialogResult = false));
+        var buttons = Retro.Row(accept, Retro.Button(UiLang.T("キャンセル", "Cancel"), UiLang.T("戻る", "Go back"), () => dialog.DialogResult = false));
         buttons.HorizontalAlignment = HorizontalAlignment.Right; buttons.Margin = new Thickness(5, 0, 5, 0);
         dialog.Layout.Children.Add(Retro.Col(field, buttons));
-        dialog.Footer.Text = "ENTER  決定    /    ESC  キャンセル    /    同名の項目は上書きしません";
+        dialog.Footer.Text = UiLang.T("ENTER  決定    /    ESC  キャンセル    /    同名の項目は上書きしません", "ENTER  Confirm    /    ESC  Cancel    /    No overwriting");
         dialog.Loaded += (_, _) => { field.Focus(); field.SelectAll(); };
         return dialog.ShowDialog() == true ? field.Text : null;
     }
@@ -289,25 +289,25 @@ internal sealed class FileDeckWindow : RetroWindow
         try
         {
             string names = string.Join("\n", selected.Take(6).Select(i => i.Name)) +
-                (selected.Length > 6 ? $"\n… ほか {selected.Length - 6} 件" : "");
+                (selected.Length > 6 ? (UiLang.En ? $"\n… and {selected.Length - 6} more" : $"\n… ほか {selected.Length - 6} 件") : "");
             string? name = null;
             switch (command)
             {
                 case Command.Rename:
-                    name = AskName("FILE DECK   /   名前変更", selected[0].Name);
+                    name = AskName(UiLang.T("FILE DECK   /   名前変更", "FILE DECK   /   Rename"), selected[0].Name);
                     if (name == null || name == selected[0].Name) return;
                     break;
                 case Command.Create:
-                    name = AskName("FILE DECK   /   新規フォルダー", "新しいフォルダー");
+                    name = AskName(UiLang.T("FILE DECK   /   新規フォルダー", "FILE DECK   /   New folder"), UiLang.T("新しいフォルダー", "New folder"));
                     if (name == null) return;
                     break;
                 case Command.Copy:
                 case Command.Move:
-                    string verb = command == Command.Copy ? "コピー" : "移動";
-                    if (!Confirm($"{selected.Length} 件を{verb}しますか？\n\n[{source.Id}]  {from}\n → [{destination.Id}]  {to}\n\n{names}\n\n同名の項目は上書きしません。")) return;
+                    string verb = command == Command.Copy ? UiLang.T("コピー", "Copy") : UiLang.T("移動", "Move");
+                    if (!Confirm((UiLang.En ? $"{verb} {selected.Length} item(s)?\n\n[{source.Id}]  {from}\n → [{destination.Id}]  {to}\n\n{names}\n\nExisting files will not be overwritten." : $"{selected.Length} 件を{verb}しますか？\n\n[{source.Id}]  {from}\n → [{destination.Id}]  {to}\n\n{names}\n\n同名の項目は上書きしません。"))) return;
                     break;
                 case Command.Recycle:
-                    if (!Confirm($"{selected.Length} 件をごみ箱へ移動しますか？\n\n{from}\n{names}\n\nWindows が完全な削除を提案した場合は、キャンセルしてください。")) return;
+                    if (!Confirm((UiLang.En ? $"Move {selected.Length} item(s) to the Recycle Bin?\n\n{from}\n{names}\n\nIf Windows offers to delete permanently, cancel." : $"{selected.Length} 件をごみ箱へ移動しますか？\n\n{from}\n{names}\n\nWindows が完全な削除を提案した場合は、キャンセルしてください。"))) return;
                     break;
             }
 
@@ -323,9 +323,9 @@ internal sealed class FileDeckWindow : RetroWindow
                     else if (command == Command.Create) FileDeckIO.NewFolder(from, name!);
                     else FileDeckIO.Transfer(selected, to, command == Command.Move);
                 });
-            Footer.Text = $"OK   /   {command.ToString().ToUpperInvariant()}    {(command == Command.Create ? 1 : selected.Length)} 件";
+            Footer.Text = (UiLang.En ? $"OK   /   {command.ToString().ToUpperInvariant()}    {(command == Command.Create ? 1 : selected.Length)} item(s)" : $"OK   /   {command.ToString().ToUpperInvariant()}    {(command == Command.Create ? 1 : selected.Length)} 件");
         }
-        catch (Exception ex) { Footer.Text = "STOP   /   内容を確認してください"; Error(ex); }
+        catch (Exception ex) { Footer.Text = UiLang.T("STOP   /   内容を確認してください", "STOP   /   Check the results"); Error(ex); }
         finally
         {
             if (changed)

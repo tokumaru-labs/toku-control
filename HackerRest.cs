@@ -7,8 +7,8 @@ namespace TokuControl;
 internal sealed record HackerGrowth(int Days = 0, DateOnly? LastDay = null, DateOnly[]? EarnedDates = null, DateOnly? LegacyThrough = null, DateOnly? RoundDay = null, Guid[]? RoundIds = null)
 {
     [JsonIgnore] public int Scene => Days switch { 0 => 0, < 7 => 1, < 30 => 2, _ => 3 };
-    [JsonIgnore] public string TraceName => Scene switch { 0 => "起動局", 1 => "信号同期", 2 => "経路追跡", _ => "管制網" };
-    [JsonIgnore] public string SceneName => Scene switch { 0 => "作業机", 1 => "信号受信", 2 => "解析ラック", _ => "秘密基地" };
+    [JsonIgnore] public string TraceName => Scene switch { 0 => UiLang.T("起動局", "Boot"), 1 => UiLang.T("信号同期", "Sync"), 2 => UiLang.T("経路追跡", "Trace"), _ => UiLang.T("管制網", "Control") };
+    [JsonIgnore] public string SceneName => Scene switch { 0 => UiLang.T("作業机", "Desk"), 1 => UiLang.T("信号受信", "Signal"), 2 => UiLang.T("解析ラック", "Lab"), _ => UiLang.T("秘密基地", "Hideout") };
 }
 
 internal sealed class HackerJournal(string directory)
@@ -72,7 +72,7 @@ internal sealed class HackerJournal(string directory)
 internal sealed class HackerRest(HackerJournal journal, TimeProvider time)
 {
     long? started;
-    const string CycleStopped = "長時間の中断でポモドーロを停止しました";
+    static string CycleStopped => UiLang.T("長時間の中断でポモドーロを停止しました", "Pomodoro stopped after a long interruption.");
     DateTimeOffset scheduledEnd;
     Guid? pendingRound;
     public bool Cycling { get; private set; }
@@ -92,7 +92,7 @@ internal sealed class HackerRest(HackerJournal journal, TimeProvider time)
     public void Load()
     {
         try { Growth = journal.Read(); Warning = null; }
-        catch (Exception e) when (StorageError(e)) { Warning = "成長記録を読めません"; }
+        catch (Exception e) when (StorageError(e)) { Warning = UiLang.T("成長記録を読めません", "Could not load growth"); }
     }
     public bool Start(int minutes)
     {
@@ -148,7 +148,7 @@ internal sealed class HackerRest(HackerJournal journal, TimeProvider time)
     {
         if (!PendingSave) return;
         try { Growth = journal.Complete(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(scheduledEnd, time.LocalTimeZone).DateTime), pendingRound); PendingSave = false; Warning = null; }
-        catch (Exception e) when (StorageError(e)) { Warning = "成長を保存できません / 再保存"; }
+        catch (Exception e) when (StorageError(e)) { Warning = UiLang.T("成長を保存できません / 再保存", "Could not save growth / Retry"); }
     }
     public bool PrepareToExit()
     {

@@ -1,5 +1,8 @@
 TOKU CONTROL v0.6.0 - Tokumaru Labs
 
+日本語 / EN → English → 今すぐ再起動 (Restart now) or 次回起動時 (Next launch).
+上部の「日本語 / EN」で表示言語を選べます。初期設定は日本語です。
+
 Extract the entire ZIP into a new folder, then run the TOP-LEVEL TokuControl.exe.
 Keep Update.exe, current/ and all other extracted files together.
 Windows x64. The .NET runtime is included. No administrator rights required.

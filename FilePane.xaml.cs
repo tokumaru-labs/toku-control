@@ -30,6 +30,24 @@ internal partial class FilePane : UserControl
     public FilePane(FileDeckWindow owner, int index, string path)
     {
         InitializeComponent();
+        if (UiLang.En)
+        {
+            AddTab.ToolTip = "New tab  Ctrl+T";
+            CloseTab.ToolTip = "Close tab  Ctrl+W";
+            Back.ToolTip = "Back  Alt+←";
+            Forward.ToolTip = "Forward  Alt+→";
+            Up.ToolTip = "Parent folder  Backspace";
+            Places.ToolTip = "Drives and favorites";
+            Star.ToolTip = "Toggle favorite";
+            System.Windows.Automation.AutomationProperties.SetName(Address, "Folder path");
+            Address.ToolTip = "Enter a full path and press Enter  /  Ctrl+L";
+            Refresh.Content = "Refresh";
+            Refresh.ToolTip = "Refresh  Ctrl+R";
+            Clear.ToolTip = "Clear filter";
+            System.Windows.Automation.AutomationProperties.SetName(Query, "Filter by name");
+            Query.ToolTip = "Filter this folder by name  Ctrl+F";
+            NameColumn.Header = "NAME";
+        }
         Id = (char)('A' + index); Channel.Text = $"[{Id}]";
         deck = owner;
         pages.Add(page = new(path));
@@ -103,10 +121,10 @@ internal partial class FilePane : UserControl
             item.Click += (_, _) => _ = Navigate(path);
             menu.Items.Add(item);
         }
-        Add("ホーム", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-        Add("デスクトップ", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
-        Add("ドキュメント", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
-        Add("ダウンロード", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"));
+        Add(UiLang.T("ホーム", "Home"), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        Add(UiLang.T("デスクトップ", "Desktop"), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
+        Add(UiLang.T("ドキュメント", "Documents"), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+        Add(UiLang.T("ダウンロード", "Downloads"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"));
         menu.Items.Add(new Separator());
         foreach (var d in Environment.GetLogicalDrives()) Add(d, d);
         if (deck.Favorites.Count > 0) menu.Items.Add(new Separator());
@@ -192,8 +210,8 @@ internal partial class FilePane : UserControl
         {
             if (request.IsCancellationRequested) return;
             entries = []; Address.Text = Folder;
-            Empty.Text = "フォルダーを開けません。\n" + ex.Message;
-            Summary.Text = "READ ERROR  /  パスを変更するか「更新」";
+            Empty.Text = UiLang.T("フォルダーを開けません。\n", "Could not open the folder.\n") + ex.Message;
+            Summary.Text = UiLang.T("READ ERROR  /  パスを変更するか「更新」", "READ ERROR  /  Change the path or refresh");
         }
         finally
         {
@@ -207,12 +225,12 @@ internal partial class FilePane : UserControl
         string filter = page.Filter.Trim();
         Rows.ItemsSource = filter.Length == 0 ? entries :
             entries.Where(x => x.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToList();
-        Empty.Text = Rows.Items.Count > 0 ? "" : entries.Count == 0 ? "空のフォルダー" : "一致する項目はありません";
+        Empty.Text = Rows.Items.Count > 0 ? "" : entries.Count == 0 ? UiLang.T("空のフォルダー", "Empty folder") : UiLang.T("一致する項目はありません", "No matching items");
         UpdateSummary();
     }
 
     void UpdateSummary()
     {
-        if (Ready) Summary.Text = $"  {Rows.Items.Count:N0} / {entries.Count:N0} 件     選択 {Rows.SelectedItems.Count:N0} 件";
+        if (Ready) Summary.Text = (UiLang.En ? $"  {Rows.Items.Count:N0} / {entries.Count:N0} items     {Rows.SelectedItems.Count:N0} selected" : $"  {Rows.Items.Count:N0} / {entries.Count:N0} 件     選択 {Rows.SelectedItems.Count:N0} 件");
     }
 }

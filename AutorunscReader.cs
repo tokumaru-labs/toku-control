@@ -19,18 +19,18 @@ internal static class AutorunscReader
     {
         if (path.Length < 4 || !char.IsAsciiLetter(path[0]) || path[1] != ':' || path[2] != '\\' ||
             path.AsSpan(2).Contains(':') || !Path.IsPathFullyQualified(path))
-            throw new InvalidDataException("この PC 上のファイルを選んでください。");
+            throw new InvalidDataException(UiLang.T("この PC 上のファイルを選んでください。", "Choose a file on this PC."));
         var full = Path.GetFullPath(path);
         var root = Path.GetPathRoot(full)!;
         if (new DriveInfo(root).DriveType is not (DriveType.Fixed or DriveType.Removable))
-            throw new InvalidDataException("ローカルドライブを選んでください。");
+            throw new InvalidDataException(UiLang.T("ローカルドライブを選んでください。", "Choose a local drive."));
         string current = root;
         foreach (var part in full[root.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries))
         {
             current = Path.Combine(current, part);
             // Inspect from the root down before traversing each directory.
             if ((File.GetAttributes(current) & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0)
-                throw new InvalidDataException("リンクやオンライン専用ファイルは使用できません。");
+                throw new InvalidDataException(UiLang.T("リンクやオンライン専用ファイルは使用できません。", "Links and online-only files are not supported."));
         }
         return full;
     }
@@ -42,7 +42,7 @@ internal static class AutorunscReader
         int count;
         while ((count = await source.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
         {
-            if (bytes.Length + count > maximum) throw new InvalidDataException("読み取り上限を超えました。");
+            if (bytes.Length + count > maximum) throw new InvalidDataException(UiLang.T("読み取り上限を超えました。", "Read limit exceeded."));
             bytes.Write(buffer, 0, count);
         }
         return bytes.ToArray();
@@ -76,13 +76,13 @@ internal static class AutorunscReader
 
         using var identity = WindowsIdentity.GetCurrent();
         if (new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
-            throw new InvalidOperationException("通常権限で TOKU CONTROL を開き直してください。");
+            throw new InvalidOperationException(UiLang.T("通常権限で TOKU CONTROL を開き直してください。", "Reopen Toku Control without administrator privileges."));
         var name = Path.GetFileName(full);
         if (!hashes.TryGetValue(name, out var expected))
-            throw new InvalidDataException("Autorunsc 14.3 の autorunsc64.exe または autorunsc.exe を選んでください。");
+            throw new InvalidDataException(UiLang.T("Autorunsc 14.3 の autorunsc64.exe または autorunsc.exe を選んでください。", "Select autorunsc64.exe or autorunsc.exe from Autorunsc 14.3."));
         var binary = await ReadBounded(source, 6 * 1024 * 1024, token);
         if (!Convert.ToHexString(SHA256.HashData(binary)).Equals(expected, StringComparison.Ordinal))
-            throw new InvalidDataException("確認済みの Microsoft 配布版 14.3 と一致しません。CSV 読込も利用できます。");
+            throw new InvalidDataException(UiLang.T("確認済みの Microsoft 配布版 14.3 と一致しません。CSV 読込も利用できます。", "This file does not match the verified Microsoft release (14.3). You can import a CSV instead."));
 
         // Keep executable-directory DLL lookup away from the selected download directory.
         var scratch = CreateWorkingDirectory(Path.GetTempPath());
@@ -92,9 +92,9 @@ internal static class AutorunscReader
             await File.WriteAllBytesAsync(exe, binary, token);
             using var executableLock = File.Open(exe, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (!Convert.ToHexString(await SHA256.HashDataAsync(executableLock, token)).Equals(expected, StringComparison.Ordinal))
-                throw new InvalidDataException("実行ファイルの照合に失敗しました。");
+                throw new InvalidDataException(UiLang.T("実行ファイルの照合に失敗しました。", "Could not verify the executable."));
             token.ThrowIfCancellationRequested();
-            using var process = Process.Start(StartInfo(exe)) ?? throw new InvalidOperationException("Autorunsc を起動できません。");
+            using var process = Process.Start(StartInfo(exe)) ?? throw new InvalidOperationException(UiLang.T("Autorunsc を起動できません。", "Could not start Autorunsc."));
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
             stop.CancelAfter(TimeSpan.FromMinutes(2));
             void Kill()
@@ -116,12 +116,12 @@ internal static class AutorunscReader
                 await Task.WhenAll(output, errors, process.WaitForExitAsync(stop.Token));
                 stop.Token.ThrowIfCancellationRequested();
                 if (process.ExitCode != 0 || HasDiagnostic(await errors))
-                    throw new InvalidDataException("Autorunsc の取得が完了しませんでした。利用条件・アクセス範囲を確認してください。");
+                    throw new InvalidDataException(UiLang.T("Autorunsc の取得が完了しませんでした。利用条件・アクセス範囲を確認してください。", "Autorunsc did not finish. Check the license terms and access permissions."));
                 return AutorunscSnapshot.Parse(await output, token);
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             {
-                throw new TimeoutException("取得を2分で中止しました。前回の結果を保持します。");
+                throw new TimeoutException(UiLang.T("取得を2分で中止しました。前回の結果を保持します。", "Stopped after two minutes. Previous results kept."));
             }
             finally { Kill(); await process.WaitForExitAsync(); }
         }

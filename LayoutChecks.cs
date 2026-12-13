@@ -17,7 +17,7 @@ public sealed partial class ConsoleWindow
         try
         {
             await Task.Delay(400);
-            void Click(string name) => Descendants<Button>(Layout).First(b => AutomationProperties.GetName(b) == name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            void Click(string name) => Descendants<Button>(Layout).First(b => AutomationProperties.GetAutomationId(b) == name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Rect[] Bounds() => new[] { WindowPlacement.NativeBounds(this) }.Concat(new[] { "clock", "meter", "crt" }.Select(k => WindowPlacement.NativeBounds(modules[k]))).ToArray();
             bool Separate() => Bounds().SelectMany((a, i) => Bounds().Skip(i + 1).Select(b => !a.IntersectsWith(b))).All(v => v);
             bool RectangleOutline(Rect[] r) => r.Skip(1).All(w => w.X == r[1].X && w.Width == r[1].Width)

@@ -209,6 +209,7 @@ public static class OpticalDrives
 public record WindowPosition(double X, double Y, bool Pin, double? Width = null, double? Height = null, double? Scale = null);
 public sealed class Settings
 {
+    public string Language { get; set; } = "ja";
     public List<string> FileFavorites { get; set; } = [];
     public MonitorOptions Monitors { get; set; } = new();
     public bool CheckUpdatesOnStartup { get; set; } = true;
@@ -225,6 +226,7 @@ public sealed class Settings
     public Dictionary<string, WindowPosition> Windows { get; set; } = new();
     public void Normalize()
     {
+        if (Language is not ("ja" or "en")) Language = "ja";
         Monitors ??= new();
         FileFavorites = (FileFavorites ?? []).Where(p => !string.IsNullOrWhiteSpace(p) && Path.IsPathFullyQualified(p))
             .Distinct(StringComparer.OrdinalIgnoreCase).Take(32).ToList();
