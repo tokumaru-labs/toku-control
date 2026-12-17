@@ -30,7 +30,7 @@ jobs:
           ./package.ps1 -Vpk (Join-Path $tools 'vpk.exe')
           $version = ([xml](Get-Content TokuControl.csproj -Raw)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText.Trim()
           $dir = "artifacts/release-v$version"
-          $source = "TOKU-CONTROL-v$version-source.zip"
+          $source = "GCM-90-v$version-source.zip"
           git -c core.autocrlf=false -c core.eol=lf archive --format=zip -o "$dir/$source" HEAD
           if ($LASTEXITCODE) { throw 'Source archive failed.' }
           $hash = (Get-FileHash "$dir/$source" -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -39,7 +39,7 @@ jobs:
         with:
           name: TokuControl-win-x64-candidate
           path: |
-            artifacts/release-v*/TOKU-CONTROL-v*.zip
+            artifacts/release-v*/GCM-90-v*.zip
             artifacts/release-v*/TokuControl-win-Portable.zip
             artifacts/release-v*/TokuControl-*-full.nupkg
             artifacts/release-v*/RELEASES
