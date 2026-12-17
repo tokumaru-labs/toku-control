@@ -1,0 +1,50 @@
+name: Windows portable release candidate
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'release/'))
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          global-json-file: global.json
+      - name: Package Windows x64 and matching source
+        shell: pwsh
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP 'release-tools'
+          $vpk = (Get-Content .config/dotnet-tools.json -Raw | ConvertFrom-Json).tools.vpk.version
+          dotnet tool install vpk --tool-path $tools --version $vpk
+          if ($LASTEXITCODE) { throw 'Could not install pinned Velopack CLI.' }
+          ./package.ps1 -Vpk (Join-Path $tools 'vpk.exe')
+          $version = ([xml](Get-Content TokuControl.csproj -Raw)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText.Trim()
+          $dir = "artifacts/release-v$version"
+          $source = "TOKU-CONTROL-v$version-source.zip"
+          git -c core.autocrlf=false -c core.eol=lf archive --format=zip -o "$dir/$source" HEAD
+          if ($LASTEXITCODE) { throw 'Source archive failed.' }
+          $hash = (Get-FileHash "$dir/$source" -Algorithm SHA256).Hash.ToLowerInvariant()
+          Add-Content -LiteralPath "$dir/SHA256SUMS.txt" -Value "$hash  $source" -Encoding utf8
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: TokuControl-win-x64-candidate
+          path: |
+            artifacts/release-v*/TOKU-CONTROL-v*.zip
+            artifacts/release-v*/TokuControl-win-Portable.zip
+            artifacts/release-v*/TokuControl-*-full.nupkg
+            artifacts/release-v*/RELEASES
+            artifacts/release-v*/releases.win.json
+            artifacts/release-v*/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3

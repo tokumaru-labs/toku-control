@@ -14,11 +14,13 @@ Blue title bars, green LCD digits and adjustable CRT effects are part of the int
 
 **Display language** — Click **日本語 / EN** at the top of the console and choose **English** or **日本語**. Choose **今すぐ再起動** (Restart now) or **次回起動時** (Next launch). Japanese is the initial language. Your choice is saved locally. When a timer, terminal or file operation is active, save the preference for the next launch. File names, feed content, system messages and diagnostic logs keep their original text.
 
-**Version 0.6.0** adds **FILE DECK** and restores the positions of the clock and audio meter on startup. From v0.3.0 onward, select **+ updates → CHECK NOW → YES / UPDATE**.
+**Version 0.7.0** adds **DISK DECK**, opens **FILE DECK** with a preview pane, and gives the console matching scroll bars. From v0.3.0 onward, select **+ updates → CHECK NOW → YES / UPDATE**.
 
 Version 0.4.0 introduced Security Radar, local Defender history, optional Autorunsc comparisons, Intel Stream, detachable modules and three rest-clock themes with a 20/5 timer.
 
 ### DISK DECK
+
+![BYTE CITY, DOS COMMANDER and DISK RADAR showing a sample drive](docs/disk-deck.png)
 
 Open **+ disk deck**, **QUICK LAUNCH → DISK DECK** or the **DISK USED** graph in SYSTEM PULSE. These share one window. The launch option is `--disk-deck`. Choose a local folder to scan, or try **EXPLORE DEMO**. `--disk-deck-demo` opens just the sample. From FILE DECK, **DISK DECK** scans the active folder. Drive roots require an explicit choice.
 
