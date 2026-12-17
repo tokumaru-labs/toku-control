@@ -213,7 +213,7 @@ internal sealed class MonitorTerminal : Grid
         { status.Text = UiLang.T("起動できません / ", "Could not start / ") + ex.GetType().Name; _ = StopAsync(); }
     }
     public bool ConfirmStop() => !HasSession || MessageBox.Show(Window.GetWindow(this),
-        UiLang.T("端末と実行中のコマンドを終了しますか？", "Stop the terminal and any running commands?"), "TOKU CONTROL / TERMINAL", MessageBoxButton.YesNo,
+        UiLang.T("端末と実行中のコマンドを終了しますか？", "Stop the terminal and any running commands?"), "GCM-90 / TERMINAL", MessageBoxButton.YesNo,
         MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
     public Task StopAsync() => stopping ? stopOperation : stopOperation = StopCoreAsync();
     async Task StopCoreAsync()

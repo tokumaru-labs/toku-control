@@ -57,6 +57,7 @@ internal static class UpdaterChecks
         GithubUpdates.ValidateAsset(asset);
         bool Rejected() { try { GithubUpdates.ValidateAsset(asset); return false; } catch (InvalidDataException) { return true; } }
         asset.FileName = "../TokuControl-0.4.0-full.nupkg"; results["reject update path traversal"] = Rejected();
+        asset.FileName = "TokuControl-0.4.1-full.nupkg"; results["reject filename version mismatch"] = Rejected();
         asset.FileName = "TokuControl-0.4.0-full.nupkg"; asset.SHA256 = ""; results["require SHA256 metadata"] = Rejected();
         asset.SHA256 = new string('A', 64); asset.PackageId = "OtherApp"; results["reject wrong package identity"] = Rejected();
         asset.PackageId = GithubUpdates.PackageId; asset.Size = long.MaxValue; results["reject oversized package"] = Rejected();

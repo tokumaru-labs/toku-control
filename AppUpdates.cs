@@ -45,7 +45,8 @@ internal sealed class GithubUpdates : IAppUpdateBackend
         if (asset.PackageId != PackageId || asset.Type != VelopackAssetType.Full
             || asset.Size is <= 0 or > 536870912
             || !Regex.IsMatch(asset.SHA256 ?? "", "\\A[0-9a-fA-F]{64}\\z")
-            || !Regex.IsMatch(asset.FileName ?? "", "\\ATokuControl-[0-9]+\\.[0-9]+\\.[0-9]+-full\\.nupkg\\z"))
+            || asset.Version is null || asset.FileName != $"{PackageId}-{asset.Version}-full.nupkg"
+            || !Regex.IsMatch(asset.FileName, "\\ATokuControl-[0-9]+\\.[0-9]+\\.[0-9]+-full\\.nupkg\\z"))
             throw new InvalidDataException("Invalid update package metadata.");
     }
     UpdateInfo Pending(UpdateOffer offer)

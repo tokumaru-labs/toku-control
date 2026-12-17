@@ -76,7 +76,7 @@ internal static class AutorunscReader
 
         using var identity = WindowsIdentity.GetCurrent();
         if (new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
-            throw new InvalidOperationException(UiLang.T("通常権限で TOKU CONTROL を開き直してください。", "Reopen Toku Control without administrator privileges."));
+            throw new InvalidOperationException(UiLang.T("通常権限で GCM-90 を開き直してください。", "Reopen GCM-90 without administrator privileges."));
         var name = Path.GetFileName(full);
         if (!hashes.TryGetValue(name, out var expected))
             throw new InvalidDataException(UiLang.T("Autorunsc 14.3 の autorunsc64.exe または autorunsc.exe を選んでください。", "Select autorunsc64.exe or autorunsc.exe from Autorunsc 14.3."));

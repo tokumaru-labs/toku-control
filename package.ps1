@@ -20,7 +20,7 @@ if ($tokuUnexpected.Count -ne 0) { throw 'Private state or debug files in publis
 if ($LASTEXITCODE -ne 0) { throw 'Velopack packaging failed.' }
 $tokuPortable = Join-Path $tokuRelease 'TokuControl-win-Portable.zip'
 if (-not (Test-Path -LiteralPath $tokuPortable)) { throw 'Portable bundle missing.' }
-Copy-Item -LiteralPath $tokuPortable -Destination (Join-Path $tokuRelease "TOKU-CONTROL-v$tokuVersion-win-x64.zip")
+Copy-Item -LiteralPath $tokuPortable -Destination (Join-Path $tokuRelease "GCM-90-v$tokuVersion-win-x64.zip")
 $tokuSums = Get-ChildItem -LiteralPath $tokuRelease -File | Where-Object { ($_.Extension -in @('.zip', '.nupkg', '.json') -and $_.Name -ne 'assets.win.json') -or $_.Name -eq 'RELEASES' } | Sort-Object Name | ForEach-Object {
     '{0}  {1}' -f (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name
 }

@@ -12,7 +12,7 @@ internal sealed class UpdateWindow : RetroWindow
     readonly ProgressBar progress = new() { Minimum = 0, Maximum = 100, Height = 12, Margin = new Thickness(3, 8, 3, 8) };
     readonly Button check, yes, later;
     public UpdateWindow(UpdateSession session, Settings settings, Action save, Action beforeRestart, Action shutdown, string[] restartArgs)
-        : base("updates", "TOKU CONTROL / SOFTWARE UPDATE", 560, 365)
+        : base("updates", "GCM-90 / SOFTWARE UPDATE", 560, 365)
     {
         this.session = session;
         ShowInTaskbar = false; WindowStartupLocation = WindowStartupLocation.CenterOwner;

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.1 - 2026-12-18
+
+- Link individual BYTE CITY towers and DISK RADAR sectors to folders and their largest subfolders. Hover for rank and size, click for contents and double-click to browse in FILE DECK.
+- Scale towers by folder size and add an FX switch for low-frame-rate beacons and radar motion.
+- Rename the desktop interface to GCM-90 while retaining the TokuControl settings and update identity.
+- Use the console scroll bar theme in DOS COMMANDER, respecting Windows high contrast.
+- Review the scanned drive's Recycle Bin count and size before choosing to empty it. Cancel is the default. Recheck the volume identity and totals before proceeding.
+- Reject update packages when the filename and advertised version do not match.
+
 ## 0.7.0 - 2026-12-17
 
 - Explore local folder sizes in DISK DECK. Click a BYTE CITY building to update DOS COMMANDER and DISK RADAR, then open the folder in FILE DECK.

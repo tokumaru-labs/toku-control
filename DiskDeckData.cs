@@ -12,19 +12,19 @@ internal sealed class DiskItem(string name, DiskItem? parent, bool folder)
     public string FullPath => Parent == null ? Name : Path.Combine(Parent.FullPath, Name);
     public long Bytes { get; private set; }
     public int Files { get; private set; }
+    public int Rank { get; private set; }
     public List<DiskItem> Children { get; } = [];
     public DiskItem[] Directories { get; private set; } = [];
 
-    public string Size
+    public string Size => FormatBytes(Bytes);
+
+    public static string FormatBytes(long bytes)
     {
-        get
-        {
-            // Logical bytes, decimal units. Never infer occupied space from file length.
-            string[] units = ["B", "KB", "MB", "GB", "TB", "PB", "EB"];
-            int i = 0; double n = Bytes;
-            while (n >= 1000 && i + 1 < units.Length) { n /= 1000; i++; }
-            return $"{n:0.##} {units[i]}";
-        }
+        // Logical bytes, decimal units. Never infer occupied space from file length.
+        string[] units = ["B", "KB", "MB", "GB", "TB", "PB", "EB"];
+        int i = 0; double n = bytes;
+        while (n >= 1000 && i + 1 < units.Length) { n /= 1000; i++; }
+        return $"{n:0.##} {units[i]}";
     }
 
     public DiskItem AddFolder(string label)
@@ -43,6 +43,7 @@ internal sealed class DiskItem(string name, DiskItem? parent, bool folder)
             return order != 0 ? order : StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name);
         });
         Directories = Children.Where(child => child.Folder).ToArray();
+        for (int i = 0; i < Directories.Length; i++) Directories[i].Rank = i + 1;
         Bytes = Children.Sum(child => child.Bytes);
         Files = Children.Sum(child => child.Files);
     }
@@ -50,6 +51,8 @@ internal sealed class DiskItem(string name, DiskItem? parent, bool folder)
 
 internal sealed record DiskSnapshot(DiskItem Root, int Skipped, bool Limited, bool Demo = false)
 {
+    internal string? ScanVolumeId { get; init; }
+
     public static DiskSnapshot Sample()
     {
         var root = new DiskItem(@"D:\", null, true);

@@ -15,6 +15,16 @@ namespace TokuControl;
 
 public static class Retro
 {
+    // Separate top-level windows do not inherit resources from the console.
+    public static void UseConsoleScrollBars(FrameworkElement target)
+    {
+        if (!SystemParameters.HighContrast)
+            target.Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("/TokuControl;component/Assets/ConsoleScrollBars.xaml", UriKind.Relative)
+            });
+    }
+
     public static SolidColorBrush Brush(string color) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)); b.Freeze(); return b; }
     public static readonly Brush Background = Brush("#03070B"), Panel = Brush("#060C16"), Border = Brush("#6260BD"), Text = Brush("#C6CDD7"), Dim = Brush("#737C96"), Cyan = Brush("#00D9E7"), Green = Brush("#38E98B"), Amber = Brush("#DBCE49"), Red = Brush("#E96571");
     public static Brush Title => new LinearGradientBrush(Color.FromRgb(9, 46, 187), Color.FromRgb(56, 30, 126), 0);

@@ -92,8 +92,8 @@ public static class Program
             }
             catch (Exception)
             {
-                MessageBox.Show(UiLang.T("言語を保存しました。Toku Control を手動で開き直してください。",
-                    "Language saved. Please reopen Toku Control manually."), "TOKU CONTROL", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(UiLang.T("言語を保存しました。GCM-90 を手動で開き直してください。",
+                    "Language saved. Please reopen GCM-90 manually."), "GCM-90", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return 1;
             }
         }
@@ -159,14 +159,10 @@ public sealed partial class ConsoleWindow : RetroWindow
     public long PeakSamples { get; private set; }
     public long SystemSamples { get; private set; }
 
-    public ConsoleWindow(SettingsStore store, Settings profile, bool preview, bool enableUpdates = true, TimeProvider? timerTime = null) : base("main", "TOKU CONTROL v" + GithubUpdates.AppVersion + " -- LOCAL SYSTEM CONSOLE --", 1080, 740, true)
+    public ConsoleWindow(SettingsStore store, Settings profile, bool preview, bool enableUpdates = true, TimeProvider? timerTime = null) : base("main", "GCM-90 v" + GithubUpdates.AppVersion + " -- LOCAL SYSTEM CONSOLE --", 1080, 740, true)
     {
         this.store = store; this.preview = preview; settings = profile;
-        if (!SystemParameters.HighContrast)
-            Resources.MergedDictionaries.Add(new ResourceDictionary
-            {
-                Source = new Uri("/TokuControl;component/Assets/ConsoleScrollBars.xaml", UriKind.Relative)
-            });
+        Retro.UseConsoleScrollBars(this);
         rest = new HackerRest(new HackerJournal(Path.Combine(store.DirectoryPath, preview ? "nemumaru-preview" : "nemumaru")), timerTime ?? TimeProvider.System);
         rest.Load();
         InitializeUpdates(enableUpdates);
@@ -284,7 +280,7 @@ public sealed partial class ConsoleWindow : RetroWindow
             diskDeck?.Close();
             fileDeck?.Close();
             audio.Dispose(); routes.Dispose(); var error = store.Save(settings);
-            if (error != null) MessageBox.Show(error + "\n" + store.FilePath, "TOKU CONTROL", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (error != null) MessageBox.Show(error + "\n" + store.FilePath, "GCM-90", MessageBoxButton.OK, MessageBoxImage.Warning);
         };
     }
 
@@ -696,7 +692,7 @@ public sealed partial class ConsoleWindow : RetroWindow
             p.Children.Add(Retro.Row(Retro.Button("TEXT -", UiLang.T("文字を小さく（最小11）", "Smaller text (min 11)"), () => ChangeText(-1)), Retro.Button("TEXT +", UiLang.T("文字を大きく（最大14）", "Larger text (max 14)"), () => ChangeText(1)), Retro.Button("RAW", UiLang.T("CRT効果をOFF", "Turn off CRT effects"), () => { settings.Crt = false; ApplyAll(); Save(); })));
             p.Children.Add(Retro.Row(CommandButton("RESTORE", UiLang.T("CRT設定を初期値へ戻す", "Restore default CRT settings"), RestoreCrt), Retro.Button("CRT ON", UiLang.T("CRT効果をON", "Turn on CRT effects"), () => { settings.Crt = true; ApplyAll(); Save(); })));
             p.Children.Add(Retro.Box("LIVE PREVIEW", Retro.Col(
-                Retro.Label("TOKU CONTROL", Retro.Green, 18),
+                Retro.Label("GCM-90", Retro.Green, 18),
                 Retro.Label("RGB EDGE / 0123456789", Retro.Cyan, 12),
                 Retro.Row(new Border { Width = 80, Height = 5, Background = Retro.Red, Margin = new Thickness(3) }, new Border { Width = 80, Height = 5, Background = Retro.Green, Margin = new Thickness(3) }, new Border { Width = 80, Height = 5, Background = Retro.Cyan, Margin = new Thickness(3) }))));
             w.Layout.Children.Add(p); w.Footer.Text = "STATIC FX / NO FLICKER / NO BEEP";

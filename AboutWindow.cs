@@ -27,7 +27,7 @@ internal sealed class AboutWindow : Window
 
     AboutWindow(bool preview)
     {
-        Title = UiLang.T("このアプリについて", "About Toku Control");
+        Title = UiLang.T("このアプリについて", "About GCM-90");
         Width = 400;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
@@ -61,7 +61,7 @@ internal sealed class AboutWindow : Window
         close.MinWidth = 88;
         close.Margin = new Thickness(3, 16, 3, 3);
         Content = new Border { Padding = new Thickness(18), Child = Retro.Col(
-            Retro.Label("TOKU CONTROL  v" + GithubUpdates.AppVersion, Retro.Green, 20), developer, website,
+            Retro.Label("GCM-90  v" + GithubUpdates.AppVersion, Retro.Green, 20), developer, website,
             Retro.Label(UiLang.T("本体ライセンス　GPL-3.0-only", "App license   GPL-3.0-only"), Retro.Text, 13), close) };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
     }
