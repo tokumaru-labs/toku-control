@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>TokuControl</AssemblyName>
     <Version>0.6.0</Version>
+    <DeckPdfDir>$(MSBuildProjectDirectory)\obj\DeckPdf\$(Configuration)</DeckPdfDir>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\TokuControl.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -18,7 +19,13 @@
     <DebugSymbols>false</DebugSymbols>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1900;NU1901;NU1902;NU1903;NU1904;NU1905</WarningsAsErrors>
+  </PropertyGroup>
   <ItemGroup>
+    <Content Include="$(DeckPdfDir)\DeckPdf.dll" Link="DeckPdf.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Compile Remove="tests\**\*.cs" />
     <EmbeddedResource Include="SecurityRadarProbe.ps1" />
     <Resource Include="Assets\CrtDisplay.ps" />
@@ -39,4 +46,8 @@
     <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="VirtualTerminal.WPF" Version="1.12.0" />
   </ItemGroup>
+  <Target Name="BuildDeckPdf" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'"
+          Inputs="DeckPdf.cpp;tools\Build-DeckPdf.cmd" Outputs="$(DeckPdfDir)\DeckPdf.dll">
+    <Exec Command="&quot;$(MSBuildProjectDirectory)\tools\Build-DeckPdf.cmd&quot; &quot;$(DeckPdfDir)&quot;" />
+  </Target>
 </Project>

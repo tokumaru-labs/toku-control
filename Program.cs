@@ -45,6 +45,8 @@ public static class Program
         if (clockCheck != null && (!preview || string.IsNullOrWhiteSpace(Option("--data-dir")))) return 2;
         var deckCheck = Option("--file-deck-check-dir");
         if (deckCheck != null && (!preview || string.IsNullOrWhiteSpace(Option("--data-dir")))) return 2;
+        var diskCheck = Option("--disk-deck-check-dir");
+        if (diskCheck != null && (!preview || string.IsNullOrWhiteSpace(Option("--data-dir")))) return 2;
         var monitorCheck = Option("--monitor-check-dir");
         if (monitorCheck != null && (!preview || string.IsNullOrWhiteSpace(Option("--data-dir")))) return 2;
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
@@ -54,10 +56,17 @@ public static class Program
         var store = new SettingsStore(clockCheck == null ? data : Path.Combine(data, "clock-check-" + Guid.NewGuid().ToString("N")));
         var profile = store.Load();
         UiLang.Initialize(profile.Language);
+        if (diskCheck != null || args.Contains("--disk-deck-demo"))
+        {
+            var disk = new DiskDeckWindow(profile, preview || args.Contains("--disk-deck-demo"));
+            if (diskCheck != null) disk.Loaded += async (_, _) => await disk.Check(diskCheck);
+            return app.Run(disk);
+        }
         var main = new ConsoleWindow(store, profile, preview, monitorCheck == null && clockCheck == null && intelCheck == null && !args.Any(arg => arg is "--capture-dir" or "--module-check-dir" or "--crt-check-dir" or "--layout-check-dir" or "--gallery-dir" or "--update-check-dir" or "--radar-check-dir"), clockTime);
         app.MainWindow = main;
         if (languageCheck != null) main.Loaded += async (_, _) => await main.CheckLanguage(languageCheck);
         else if (deckCheck != null) main.Loaded += async (_, _) => await main.CheckFileDeck(deckCheck);
+        else if (args.Contains("--disk-deck")) main.Loaded += (_, _) => main.OpenDiskDeck();
         else if (args.Contains("--file-deck")) main.Loaded += (_, _) => main.OpenFileDeck();
         if (clockCheck != null) main.Loaded += async (_, _) => await main.CheckRestClock(clockCheck, clockTime!);
         if (monitorCheck != null) main.Loaded += async (_, _) => await main.CheckMonitors(monitorCheck, args.Contains("--terminal-smoke"));
@@ -153,6 +162,11 @@ public sealed partial class ConsoleWindow : RetroWindow
     public ConsoleWindow(SettingsStore store, Settings profile, bool preview, bool enableUpdates = true, TimeProvider? timerTime = null) : base("main", "TOKU CONTROL v" + GithubUpdates.AppVersion + " -- LOCAL SYSTEM CONSOLE --", 1080, 740, true)
     {
         this.store = store; this.preview = preview; settings = profile;
+        if (!SystemParameters.HighContrast)
+            Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("/TokuControl;component/Assets/ConsoleScrollBars.xaml", UriKind.Relative)
+            });
         rest = new HackerRest(new HackerJournal(Path.Combine(store.DirectoryPath, preview ? "nemumaru-preview" : "nemumaru")), timerTime ?? TimeProvider.System);
         rest.Load();
         InitializeUpdates(enableUpdates);
@@ -198,6 +212,7 @@ public sealed partial class ConsoleWindow : RetroWindow
         monitorDeck = new(settings, preview, Save, store.DirectoryPath);
         Grid.SetRow(monitorDeck, 2); Grid.SetColumnSpan(monitorDeck, 3); board.Children.Add(monitorDeck);
         var scroll = new ScrollViewer { Content = board, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        if (!SystemParameters.HighContrast) scroll.SetResourceReference(StyleProperty, "ConsoleViewport");
         boardScroll = scroll;
         scroll.ScrollChanged += (_, e) =>
         {
@@ -266,6 +281,7 @@ public sealed partial class ConsoleWindow : RetroWindow
             foreach (var window in modules.Values.ToArray()) window.Close();
             radarWindow?.Close();
             intelWindow?.Close();
+            diskDeck?.Close();
             fileDeck?.Close();
             audio.Dispose(); routes.Dispose(); var error = store.Save(settings);
             if (error != null) MessageBox.Show(error + "\n" + store.FilePath, "TOKU CONTROL", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -294,7 +310,7 @@ public sealed partial class ConsoleWindow : RetroWindow
     Border BuildNavigation()
     {
         var p = new StackPanel { Margin = new Thickness(4) };
-        foreach (var (key, name) in new[] { ("local", "local options"), ("devices", "devices"), ("audio", "audio"), ("clock", "clock module"), ("system", "system pulse"), ("monitors", "monitor deck"), ("files", "file deck"), ("security", "security radar"), ("intel", "intel stream"), ("launcher", "launcher"), ("modules", "modules"), ("tools", "local tools"), ("settings", "CRT settings"), ("updates", "updates") })
+        foreach (var (key, name) in new[] { ("local", "local options"), ("devices", "devices"), ("audio", "audio"), ("clock", "clock module"), ("system", "system pulse"), ("monitors", "monitor deck"), ("files", "file deck"), ("disk", "disk deck"), ("security", "security radar"), ("intel", "intel stream"), ("launcher", "launcher"), ("modules", "modules"), ("tools", "local tools"), ("settings", "CRT settings"), ("updates", "updates") })
         {
             var b = key switch
             {
@@ -302,7 +318,7 @@ public sealed partial class ConsoleWindow : RetroWindow
                 "settings" => ModuleButton("crt", "+ " + name),
                 _ => CommandButton("+ " + name, key == "modules" ? UiLang.T("モジュール操作を表示／もう一度でメイン画面に戻る", "Open modules or click again to return home") : UiLang.En ? "Open " + name : UiLang.Caption("+ " + name)[2..] + "を表示", () => SelectSection(key))
             };
-            b.FontSize = 11; b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 2, 0, 2); b.BorderThickness = new Thickness(0); b.Height = 29;
+            b.FontSize = 11; b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 1, 0, 1); b.BorderThickness = new Thickness(0); b.Height = 26;
             nav.Add(key, b); p.Children.Add(b);
         }
         p.Children.Add(Retro.Label("──────────────", Retro.Dim, 10));
@@ -314,6 +330,7 @@ public sealed partial class ConsoleWindow : RetroWindow
     {
         if (key == "monitors") { SelectSection("local"); monitorDeck.BringIntoView(); return; }
         if (key == "files") { OpenFileDeck(); return; }
+        if (key == "disk") { OpenDiskDeck(); return; }
         if (key == "security") { ShowSecurityRadar(); return; }
         if (key == "intel") { ShowIntelStream(); return; }
         if (key == "updates") { ShowUpdates(); return; }
@@ -380,11 +397,20 @@ public sealed partial class ConsoleWindow : RetroWindow
     UIElement BuildLaunch()
     {
         var p = Retro.Col();
-        var windowsTools = new UniformGrid { Columns = 2 };
-        windowsTools.Children.Add(LaunchButton("EXPLORER", UiLang.T("エクスプローラーを起動", "Open File Explorer")));
+        // The Japanese Explorer caption is wider than the two English deck names.
+        var folders = new Grid();
+        foreach (int weight in new[] { 4, 3, 3 })
+            folders.ColumnDefinitions.Add(new() { Width = new GridLength(weight, GridUnitType.Star) });
+        folders.Children.Add(LaunchButton("EXPLORER", UiLang.T("エクスプローラーを起動", "Open File Explorer")));
         var files = Retro.Button("FILE DECK", UiLang.T("内蔵ファイラーを開く / 表示中なら前面へ", "Open or focus FILE DECK"), OpenFileDeck);
         files.Foreground = Retro.Cyan;
-        windowsTools.Children.Add(files);
+        Grid.SetColumn(files, 1);
+        folders.Children.Add(files);
+        var disk = Retro.Button("DISK DECK", UiLang.T("容量解析を開く / 表示中なら前面へ", "Open or focus the disk map"), () => OpenDiskDeck());
+        disk.Foreground = Retro.Green;
+        Grid.SetColumn(disk, 2);
+        folders.Children.Add(disk);
+        var windowsTools = new UniformGrid { Columns = 2 };
         foreach (var (target, hint) in new[]
         {
             ("NOTEPAD", UiLang.T("メモ帳を開く", "Open Notepad")),
@@ -399,11 +425,17 @@ public sealed partial class ConsoleWindow : RetroWindow
         {
             windowsTools.Children.Add(LaunchButton(target, hint));
         }
-        foreach (Button button in windowsTools.Children)
+        foreach (Button button in folders.Children.Cast<Button>().Concat(windowsTools.Children.Cast<Button>()))
         {
             button.FontSize = 11;
             button.Margin = new Thickness(3, 1, 3, 1);
+            if (folders.Children.Contains(button))
+            {
+                button.Margin = new Thickness(1);
+                button.Padding = new Thickness(1,3,1,3);
+            }
         }
+        p.Children.Add(folders);
         p.Children.Add(windowsTools);
         var hintLabel = Retro.Label(UiLang.T("右クリックで管理者メニュー", "RIGHT-CLICK / ADMIN OPTIONS"), Retro.Dim, 9);
         hintLabel.Margin = new Thickness(3, 1, 3, 0);
@@ -728,6 +760,7 @@ public sealed partial class ConsoleWindow : RetroWindow
     {
         Apply(settings); foreach (var w in modules.Values) w.Apply(settings);
         fileDeck?.Apply(settings);
+        diskDeck?.Apply(settings);
         // Keep headings and instruments at their calibrated size; scale small labels.
         void Labels(DependencyObject root)
         {
@@ -889,7 +922,7 @@ public sealed partial class ConsoleWindow : RetroWindow
                 var content = new Rect(1, 25, panel.ActualWidth - 2, panel.ActualHeight - 26);
                 var buttons = Descendants<Button>(panel).ToArray();
                 var bounds = buttons.Select(b => new Rect(b.TranslatePoint(new Point(), panel), b.RenderSize)).ToArray();
-                return buttons.Length == LauncherChecks.Targets.Length + 1 && buttons.All(b => b.IsVisible && b.ActualHeight >= 26)
+                return buttons.Length == LauncherChecks.Targets.Length + 2 && buttons.All(b => b.IsVisible && b.ActualHeight >= 26)
                     && bounds.All(content.Contains)
                     && bounds.SelectMany((a, i) => bounds.Skip(i + 1).Select(b => !a.IntersectsWith(b))).All(v => v);
             }
@@ -921,20 +954,23 @@ public sealed partial class ConsoleWindow : RetroWindow
                 Capture(this, Path.Combine(directory, "layout-scale-" + scale.ToString(CultureInfo.InvariantCulture) + ".png"));
             }
             test["launcherScaledButtonsFit"] = launcherScaledFits;
-            Surface.LayoutTransform = Transform.Identity; Width = 800; Height = 560; UpdateLayout(); await Task.Delay(100); Capture(this, Path.Combine(directory, "small-window.png")); test["launcherSmallButtonsFit"] = LauncherFits(); Width = 1080; Height = 740;
+            Surface.LayoutTransform = Transform.Identity; Width = 800; Height = 560; UpdateLayout(); await Task.Delay(100);
+            Capture(this, Path.Combine(directory, "small-window.png")); test["launcherSmallButtonsFit"] = LauncherFits();
+            if (preview) test["consoleScrollbars"] = await CheckConsoleScrollbars(test);
+            Width = 1080; Height = 740;
             var proc = Process.GetCurrentProcess(); var start = proc.TotalProcessorTime; var watch = Stopwatch.StartNew();
             await Task.Delay(2500); proc.Refresh(); test["meterVisibleCpuPercentOfMachine"] = (proc.TotalProcessorTime - start).TotalMilliseconds / watch.Elapsed.TotalMilliseconds / Environment.ProcessorCount * 100; test["workingSetMiB"] = proc.WorkingSet64 / 1048576.0;
             modules["meter"].Hide(); start = proc.TotalProcessorTime; watch.Restart(); await Task.Delay(2500); proc.Refresh(); test["meterHiddenCpuPercentOfMachine"] = (proc.TotalProcessorTime - start).TotalMilliseconds / watch.Elapsed.TotalMilliseconds / Environment.ProcessorCount * 100;
             test["peakSamples"] = PeakSamples; test["systemSamples"] = SystemSamples;
             var required = new[] { "clockSingleton", "clockReopen", "clockPositionRestored", "meterReopen", "navigationFilters", "hiddenMeterStopsSampling", "minimizedStopsSystemSampling", "launcherHomeButtonsFit", "launcherExpandedButtonsFit", "launcherScaledButtonsFit", "launcherSmallButtonsFit", "launcherActions" };
-            bool passed = required.All(key => test[key] is true) && test["systemPanelPassed"] is true && test["outputListRead"] is true && test["outputButtonFitsPanel"] is true && (!preview || new[] { "previewVolumeMute", "selectionDoesNotSwitch", "previewOutputSwitch", "previewOutputRestoresSavedLevel" }.All(key => test[key] is true));
+            bool passed = required.All(key => test[key] is true) && test["systemPanelPassed"] is true && test["outputListRead"] is true && test["outputButtonFitsPanel"] is true && (!preview || new[] { "consoleScrollbars", "previewVolumeMute", "selectionDoesNotSwitch", "previewOutputSwitch", "previewOutputRestoresSavedLevel" }.All(key => test[key] is true));
             test["passed"] = passed;
             File.WriteAllText(Path.Combine(directory, "ui-checks.json"), JsonSerializer.Serialize(test, new JsonSerializerOptions { WriteIndented = true }));
             Application.Current.Shutdown(passed ? 0 : 1);
         }
         catch (Exception ex) { File.WriteAllText(Path.Combine(directory, "capture-error.txt"), ex.ToString()); Application.Current.Shutdown(1); }
     }
-    static void Capture(Window window, string path)
+    internal static void Capture(Window window, string path)
     {
         window.UpdateLayout(); var visual = (FrameworkElement)window.Content;
         var dpi = VisualTreeHelper.GetDpi(window); var image = new RenderTargetBitmap(Math.Max(1, (int)(visual.ActualWidth * dpi.DpiScaleX)), Math.Max(1, (int)(visual.ActualHeight * dpi.DpiScaleY)), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);

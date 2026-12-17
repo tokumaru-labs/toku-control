@@ -13,12 +13,14 @@ Updating from 0.2.3 or older requires this one manual ZIP replacement first.
 Settings are preserved. Personal files must stay outside current/.
 
 Open QUICK LAUNCH > FILE DECK or + file deck. Select 1, 2 or 4 panes.
-Tab switches panes. F3 previews images and text. F5 copies and F6 moves to the
+The preview starts open on the right. Select a PDF, image, Markdown or text file.
+Tab switches panes. Space or F3 enlarges the preview. F5 copies and F6 moves to the
 indicated pane. Check the destination first. Existing names are never overwritten.
 Drag Clock or Audio Meter by its title bar to save its position. Attach it to
 the main window to move both together.
 QUICK LAUNCH の FILE DECK からファイラーを開けます。Tab で操作ペインを切り替えます。
-F3 でプレビュー、F5 でコピー、F6 で移動します。操作前に画面上部の転送先を確認してください。
+右側のプレビューは最初から表示されます。PDF・画像・Markdown・テキストを選択してください。
+Space または F3 で拡大表示、F5 でコピー、F6 で移動します。操作前に画面上部の転送先を確認してください。
 時計やメーターはタイトルバーをドラッグすると位置が保存され、本体に付けると一緒に動きます。
 
 + monitor deck opens the lower panels. Each checkbox is ON/OFF; choices are saved.

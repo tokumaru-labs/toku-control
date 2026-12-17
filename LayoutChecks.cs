@@ -3,13 +3,71 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace TokuControl;
 
 public sealed partial class ConsoleWindow
 {
+    // Exercise the actual scroll viewer at the small capture size, without moving the user's mouse.
+    async Task<bool> CheckConsoleScrollbars(Dictionary<string, object> checks)
+    {
+        async Task Settle()
+        {
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            boardScroll.UpdateLayout();
+        }
+        async Task<bool> CheckAxis(bool vertical)
+        {
+            string axis = vertical ? "Vertical" : "Horizontal";
+            double Offset() => vertical ? boardScroll.VerticalOffset : boardScroll.HorizontalOffset;
+            if (boardScroll.Template.FindName($"PART_{axis}ScrollBar", boardScroll) is not ScrollBar bar ||
+                !bar.IsVisible || bar.Template.FindName("PART_Track", bar) is not Track { Thumb: Thumb thumb } ||
+                thumb.ActualWidth <= 0 || thumb.ActualHeight <= 0) return false;
+            bool themed = thumb.Template.FindName("Grip", thumb) is System.Windows.Shapes.Path;
+            if (!themed || bar.Template.FindName("More", bar) is not RepeatButton arrow ||
+                bar.Template.FindName("PageMore", bar) is not RepeatButton page) return false;
+            async Task<bool> Advance(RepeatButton button)
+            {
+                double before = Offset();
+                if (button.Command is not RoutedCommand command) return false;
+                command.Execute(button.CommandParameter, button);
+                await Settle();
+                return Offset() > before;
+            }
+            bool line = await Advance(arrow);
+            bool step = await Advance(page);
+            boardScroll.ScrollToHome();
+            await Settle();
+            double dx = vertical ? 0 : 15, dy = vertical ? 15 : 0;
+            thumb.RaiseEvent(new DragStartedEventArgs(0, 0) { RoutedEvent = Thumb.DragStartedEvent });
+            thumb.RaiseEvent(new DragDeltaEventArgs(dx, dy) { RoutedEvent = Thumb.DragDeltaEvent });
+            thumb.RaiseEvent(new DragCompletedEventArgs(dx, dy, false) { RoutedEvent = Thumb.DragCompletedEvent });
+            await Settle();
+            bool drag = Offset() > 0;
+            checks["scroll" + axis] = new { themed, line, page = step, drag };
+            return line && step && drag;
+        }
+
+        if (SystemParameters.HighContrast) return !Resources.Contains("ConsoleViewport");
+        boardScroll.ScrollToHome();
+        await Settle();
+        boardScroll.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120) { RoutedEvent = Mouse.MouseWheelEvent });
+        await Settle();
+        bool wheel = boardScroll.VerticalOffset > 0;
+        checks["scrollWheel"] = wheel;
+        boardScroll.ScrollToHome();
+        await Settle();
+        bool down = await CheckAxis(true), right = await CheckAxis(false);
+        boardScroll.ScrollToHome();
+        await Settle();
+        return wheel && down && right && boardScroll.HorizontalOffset == 0 && boardScroll.VerticalOffset == 0;
+    }
+
     public async Task LayoutChecks(string directory)
     {
         Directory.CreateDirectory(directory);

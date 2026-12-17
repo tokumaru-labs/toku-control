@@ -21,6 +21,7 @@ internal static class UiLang
         "+ system pulse" => "+ システム情報",
         "+ monitor deck" => "+ 下段モニター",
         "+ file deck" => "+ FILE DECK",
+        "+ disk deck" => "+ DISK DECK",
         "+ security radar" => "+ セキュリティ",
         "+ intel stream" => "+ ニュース",
         "+ launcher" => "+ ランチャー",

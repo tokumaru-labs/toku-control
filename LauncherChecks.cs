@@ -68,8 +68,9 @@ public sealed partial class ConsoleWindow
         {
             var all = Descendants<Button>(panels["launcher"]).ToArray();
             var files = all.Single(b => (string)b.Content == "FILE DECK");
-            if (files.ContextMenu != null || !files.IsEnabled) return false;
-            var buttons = all.Where(b => b != files).ToArray();
+            var disk = all.Single(b => (string)b.Content == "DISK DECK");
+            if (files.ContextMenu != null || !files.IsEnabled || disk.ContextMenu != null || !disk.IsEnabled) return false;
+            var buttons = all.Where(b => b != files && b != disk).ToArray();
             if (!buttons.Select(AutomationProperties.GetAutomationId).SequenceEqual(LauncherChecks.Targets)) return false;
             foreach (var button in buttons)
             {
