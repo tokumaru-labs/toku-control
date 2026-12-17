@@ -5,7 +5,7 @@ them is not a claim that every audio device, display layout or Windows build is 
 
 The language check starts two preview processes with an isolated profile. It tests the selector at the minimum window size, cancel, saved choices, and the main console, guide and FILE DECK in Japanese and English. The service checks cover legacy settings, failed saves and restart arguments.
 
-`verify.ps1` checks the PowerShell probe fixtures and the following fourteen reports.
+`verify.ps1` checks the PowerShell probe fixtures and the following fifteen reports in addition to the two language reports.
 
 1. Service checks: settings, bounded log, simulated audio, output-routing behavior and launcher requests/cancellation.
 2. Native UI capture: real audio/system reads without changing OS audio or drive state.
@@ -22,12 +22,13 @@ The language check starts two preview processes with an isolated profile. It tes
 13. Globe: incoming/outgoing direction, failed/successful/network/local logon filtering, IPv4-mapped IPv6, private/reserved exclusions, deduplication, unavailable coordinates, XML bounds and native log access. UI checks use visibly marked fictional records. `--globe-self-test --globe-download-check --data-dir <isolated-folder> --result <file>` additionally downloads the official public database and tests offline decoding of a public test address. It never uploads collected addresses.
 
 14. FILE DECK checks in temporary folders cover window reuse, pane layouts, tabs, filtering, previews, favorites, viewer confirmation rules, copy and move guards, and launch restrictions in preview mode. Sending real files to the Recycle Bin and opening external apps are not exercised.
+15. DISK DECK checks cover synchronized city, list and radar selections, navigation history, local folder totals, scan limits, cancellation and the handoff to FILE DECK.
 
 The local standard-user test reported Security log access denied. Parsing was verified with event fixtures; this does not claim that actual incoming attacks were observed. The optional live database download and local lookup passed with DB-IP City Lite's December 2026 database.
 
 Sensor parsing is tested against the upstream `/data.json` shape; this is not a claim that every hardware sensor or a physical fan was tested. GPU availability depends on the driver. Captures under `artifacts/` may contain local process/user information and are not published. `docs/monitor-deck.png` contains only simulated data.
 
-For a 0.6.0 release, use the public 0.5.0 user ZIP as the input to
+For the 0.7.0 release, use the public 0.6.0 user ZIP as the input to
 `verify-update.ps1`. Run against the final local candidate feed in an empty
 test directory and check the resulting version, native restart and retained settings.
 

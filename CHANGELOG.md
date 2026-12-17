@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 - 2026-12-17
+
+- Explore local folder sizes in DISK DECK. Click a BYTE CITY building to update DOS COMMANDER and DISK RADAR, then open the folder in FILE DECK.
+- Preview PDF pages, images, Markdown and text alongside the file list by default. Space or F3 opens a larger view. Shared paths, links, online-only files and PDFs over 64 MiB require an explicit preview.
+- Match the console scroll bars to the CRT palette and keep system bars when Windows high contrast is active at startup.
+- Check pixel buffer bounds and row pitch in the native PDF renderer. Require .NET 10.0.16 or later for portable builds and enable dependency auditing in CI.
+
 ## 0.6.0 - 2026-12-13
 
 - Switch the interface between Japanese and English from the top of the console. Save for the next launch or restart now when idle.
