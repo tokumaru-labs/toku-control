@@ -1,4 +1,7 @@
-TOKU CONTROL v0.7.0 - Tokumaru Labs
+GCM-90 v0.7.1 - Tokumaru Labs
+
+旧称 Toku Control。ZIPをすべて展開して、一番上の TokuControl.exe を起動します。
+Formerly Toku Control. The launcher is still TokuControl.exe.
 
 日本語 / EN → English → 今すぐ再起動 (Restart now) or 次回起動時 (Next launch).
 上部の「日本語 / EN」で表示言語を選べます。初期設定は日本語です。
@@ -6,10 +9,16 @@ TOKU CONTROL v0.7.0 - Tokumaru Labs
 DISK DECK
 Choose a folder or try EXPLORE DEMO. Click a building in BYTE CITY to see
 the same folder in DOS COMMANDER and DISK RADAR. Scanning is read-only.
-Choose FILE DECK to browse and preview files in a real folder.
+Hover for size and rank. Outer segments and smaller towers open subfolders.
+Double-click a real folder to preview it in FILE DECK. FX toggles motion.
 フォルダーを選ぶか、デモで試せます。BYTE CITY のビルをクリックすると、
 DOS COMMANDER と DISK RADAR が同じフォルダーに切り替わります。
-容量の解析は読み取り専用です。実フォルダーは FILE DECK で内容を確認できます。
+ビルや扇形にカーソルを合わせると容量と順位を表示します。外周と周りのビルはサブフォルダーです。
+解析は読み取り専用です。実フォルダーはダブルクリックで FILE DECK に開けます。FX で動きを切り替えます。
+実フォルダーの解析後、ドライブ名付きの「ごみ箱を空に…」で件数と容量を確認できます。
+「完全に削除」はそのドライブのごみ箱全体に適用され、元に戻せません。
+After a scan, EMPTY BIN… shows the drive, count and size. DELETE PERMANENTLY
+clears your entire Recycle Bin on that drive. This cannot be undone.
 
 Extract the entire ZIP into a new folder, then run the TOP-LEVEL TokuControl.exe.
 Keep Update.exe, current/ and all other extracted files together.

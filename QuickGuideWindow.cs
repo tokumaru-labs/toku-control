@@ -32,7 +32,7 @@ internal sealed class QuickGuideWindow : Window
 
     QuickGuideWindow()
     {
-        Title = UiLang.T("使い方 · TOKU CONTROL", "Guide · TOKU CONTROL");
+        Title = UiLang.T("使い方 · GCM-90", "Guide · GCM-90");
         Width = 620; Height = 510; MinWidth = 350; MinHeight = 300;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
@@ -46,7 +46,7 @@ internal sealed class QuickGuideWindow : Window
             (UiLang.T("04  Defender の検出があったら", "04  Review Defender detections"), UiLang.T("「検出履歴」で直近24時間の検出名と時刻を読みます。前後5分に取得した TCP・UDP 一覧の同名候補は、通信元を確定する情報ではありません。Windows セキュリティの「保護の履歴」で対処結果を確認します。", "Open Detections for names and times from the last 24 hours. Matching names in TCP or UDP snapshots within five minutes do not identify the source. Check Protection history in Windows Security for actions taken.")));
         AddPage(UiLang.T("前後を比較", "Compare"), UiLang.T("アプリを入れる前後で自動起動の変化を見る", "Compare startup items before and after installing an app"),
             (UiLang.T("01  インストール前に基準を作る", "01  Set a reference before installation"), UiLang.T("Security Radar で READ / REFRESH。自動起動・サービス・タスクに関する4項目をすべて取得できたら、一覧を確認して SET REFERENCE を押します。", "Click READ / REFRESH in Security Radar. When all four startup, service and task sources are available, review the list and click SET REFERENCE.")),
-            (UiLang.T("02  アプリを入れた後でもう一度読む", "02  Refresh after installation"), UiLang.T("TOKU CONTROL を起動したまま再取得し、SOURCES から Run / RunOnce、Startup folders、Services、Scheduled tasks を選びます。基準はアプリ終了時に消えます。", "Keep Toku Control open and refresh. Under SOURCES, select Run / RunOnce, Startup folders, Services or Scheduled tasks. The reference is cleared on exit.")),
+            (UiLang.T("02  アプリを入れた後でもう一度読む", "02  Refresh after installation"), UiLang.T("GCM-90 を起動したまま再取得し、SOURCES から Run / RunOnce、Startup folders、Services、Scheduled tasks を選びます。基準はアプリ終了時に消えます。", "Keep GCM-90 open and refresh. Under SOURCES, select Run / RunOnce, Startup folders, Services or Scheduled tasks. The reference is cleared on exit.")),
             (UiLang.T("03  追加・変更の理由を確かめる", "03  Check what changed"), UiLang.T("BEFORE と AFTER の名前やパスを、直前に入れたアプリと照合します。心当たりがなければ、そのファイルを開かずに Windows セキュリティの「保護の履歴」を確認します。", "Compare BEFORE and AFTER names and paths with the app you installed. If a file looks unfamiliar, leave it closed and check Protection history in Windows Security.")));
         AddPage(UiLang.T("ニュース", "News"), UiLang.T("選んだ情報源からニュースを読む", "Read news from selected sources"),
             (UiLang.T("01  読みたい情報源を選ぶ", "01  Select your feeds"), UiLang.T("メインの「+ ニュース」を開き、読みたい情報源にチェックを入れます。「オンライン取得」をオンにすると、選んだ配信から見出しが届きます。", "Open + intel stream and select your sources. Turn on Online to fetch headlines from those feeds.")),
@@ -64,7 +64,7 @@ internal sealed class QuickGuideWindow : Window
             (UiLang.T("04  Globeで接続元の記録を見る", "04  View connection events"), UiLang.T("地球儀をONにして「記録を読む」。Windowsが記録した受信遮断・ネットワークログオン失敗を表示します。「詳細 / 地域」で地理データを取得するとPC内で地域を照合でき、点や一覧から理由と時刻を確認できます。ログの読取権限がない場合は取得不可です。接続元を攻撃者と断定する表示ではありません。Pipesは装飾用です。", "Enable Globe and click Read log for blocked inbound connections and failed network logons. In Details / Geo, download the database for local IP lookups. Select a point or list entry to see its reason and time. Log access is required. Source IPs do not identify attackers. Pipes is decorative.")));
 
         var layout = new DockPanel();
-        var heading = Retro.Label(UiLang.T("TOKU CONTROL   /   使い方", "TOKU CONTROL   /   GUIDE"), Retro.Cyan, 18);
+        var heading = Retro.Label(UiLang.T("GCM-90   /   使い方", "GCM-90   /   GUIDE"), Retro.Cyan, 18);
         DockPanel.SetDock(heading, Dock.Top); layout.Children.Add(heading);
         var close = Retro.Button(UiLang.T("閉じる", "Close"), UiLang.T("元の画面に戻る（Esc）", "Return to the previous screen (Esc)"), Close);
         close.HorizontalAlignment = HorizontalAlignment.Right; close.MinWidth = 90;

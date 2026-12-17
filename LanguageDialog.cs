@@ -49,7 +49,7 @@ public sealed partial class ConsoleWindow
         if (monitorClosing || shuttingDown) return;
         var dialog = new Window
         {
-            Owner = this, Title = "日本語 / English · TOKU CONTROL",
+            Owner = this, Title = "日本語 / English · GCM-90",
             ShowInTaskbar = false, SizeToContent = SizeToContent.Height, Width = 442,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
             Background = Retro.Background, Foreground = Retro.Text, FontFamily = FontFamily

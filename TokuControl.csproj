@@ -6,7 +6,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>TokuControl</AssemblyName>
-    <Version>0.7.0</Version>
+    <Product>GCM-90</Product>
+    <AssemblyTitle>GCM-90</AssemblyTitle>
+    <Version>0.7.1</Version>
     <DeckPdfDir>$(MSBuildProjectDirectory)\obj\DeckPdf\$(Configuration)</DeckPdfDir>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\TokuControl.ico</ApplicationIcon>

@@ -26,7 +26,7 @@ public sealed partial class ConsoleWindow
             ShowModule("crt");
             var probe = new RetroWindow("crt-probe", "CRT EFFECT CHECK", 390, 210);
             var sample = Retro.Col(
-                Retro.Label("TOKU CONTROL", Retro.Green, 22),
+                Retro.Label("GCM-90", Retro.Green, 22),
                 Retro.Label("RGB  /  0123456789", Retro.Cyan, 18),
                 Retro.Label("PHOSPHOR / LOCAL DISPLAY", Retro.Text, 12),
                 new Border { Height = 18, Margin = new Thickness(6), Background = Retro.Title });
@@ -104,7 +104,7 @@ public sealed partial class ConsoleWindow
         }
     }
 
-    static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    internal static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {

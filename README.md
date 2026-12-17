@@ -1,20 +1,22 @@
-# TOKU CONTROL
+# GCM-90
+
+Formerly Toku Control. The internal application ID, settings folder and release launcher name are unchanged for compatibility with existing installations.
 
 **A small Windows control console with a 1990s CRT desktop feel.**
 
 [日本語](README.ja.md) · [Download](https://github.com/tokumaru-labs/toku-control/releases/latest) · [GPL-3.0](LICENSE)
 
-![TOKU CONTROL: main console and three stacked modules](docs/overview.png)
+![GCM-90: main console and three stacked modules](docs/overview.png)
 
 *Actual WPF rendering in preview mode. The screenshot uses illustrative system data and simulated audio.*
 
-TOKU CONTROL puts playback volume, output switching, a digital clock, peak
+GCM-90 puts playback volume, output switching, a digital clock, peak
 meters, and Windows system/display information into a compact local console.
 Blue title bars, green LCD digits and adjustable CRT effects are part of the interface.
 
 **Display language** — Click **日本語 / EN** at the top of the console and choose **English** or **日本語**. Choose **今すぐ再起動** (Restart now) or **次回起動時** (Next launch). Japanese is the initial language. Your choice is saved locally. When a timer, terminal or file operation is active, save the preference for the next launch. File names, feed content, system messages and diagnostic logs keep their original text.
 
-**Version 0.7.0** adds **DISK DECK**, opens **FILE DECK** with a preview pane, and gives the console matching scroll bars. From v0.3.0 onward, select **+ updates → CHECK NOW → YES / UPDATE**.
+**GCM-90 v0.7.1** maps individual BYTE CITY buildings and DISK RADAR segments to folders. Hover to compare size and rank. Double-click to open a real folder in FILE DECK. From v0.3.0 onward, select **+ updates → CHECK NOW → YES / UPDATE**.
 
 Version 0.4.0 introduced Security Radar, local Defender history, optional Autorunsc comparisons, Intel Stream, detachable modules and three rest-clock themes with a 20/5 timer.
 
@@ -24,9 +26,15 @@ Version 0.4.0 introduced Security Radar, local Defender history, optional Autoru
 
 Open **+ disk deck**, **QUICK LAUNCH → DISK DECK** or the **DISK USED** graph in SYSTEM PULSE. These share one window. The launch option is `--disk-deck`. Choose a local folder to scan, or try **EXPLORE DEMO**. `--disk-deck-demo` opens just the sample. From FILE DECK, **DISK DECK** scans the active folder. Drive roots require an explicit choice.
 
-Click a building in **BYTE CITY** to see its path and contents in **DOS COMMANDER** and its share of the parent in **DISK RADAR**. Choose a folder in the list or radar to move the same selection. Use the lower list to go deeper, **UP** or Backspace for the parent and **BACK** for selection history. Each page maps up to six subfolders. The **FILE DECK** button opens the selected real folder with preview.
+**BYTE CITY** shows six districts per page, largest first. The central tower and inner **DISK RADAR** sector represent the same folder. Surrounding towers and colored outer segments represent its six largest subfolders. Taller buildings hold more data. Both levels use the same square-root scale so smaller folders stay visible.
+
+Hover over either map to locate the folder on both maps and see its path, size, rank and share within its parent. A dark outer remainder represents direct files and further subfolders and selects the parent. Empty folders have no arc. The list includes all scanned folders.
+
+Click to view contents in **DOS COMMANDER**. Double-click a real folder or use **FILE DECK** to open it with preview. Use **UP** or Backspace for the parent and **BACK** for selection history. **FX** toggles the beacons and radar sweep. Both pause when minimized.
 
 The map uses a local, read-only snapshot of logical file lengths in decimal units. Use **RESCAN** after changes or **STOP** to cancel. Offline entries, reparse points and inaccessible paths may be skipped. The footer flags omissions and partial scans at 150,000 entries or 48 directory levels. Logical size can differ from disk space used.
+
+**Empty the Recycle Bin.** After a local scan, choose the drive-labeled **EMPTY BIN…** button to review the item count and size reported by Windows. Cancel is the default. **DELETE PERMANENTLY** removes everything in your Recycle Bin on that drive, including items from outside the selected folder. This cannot be undone. GCM-90 checks the volume identity, count and total size again before proceeding. It does not check individual filenames. The same folder is scanned again afterward. The action is unavailable in demo and preview modes.
 
 ### FILE DECK
 
@@ -66,9 +74,9 @@ Open **+ monitor deck** or scroll below the main controls. Each panel has its ow
 
 The performance metrics sample every two seconds (sensors every six). Globe reads records on request, with an optional 30-second refresh while its detail view is open. Disabled panels stop collecting and drawing. Minimizing the console or selecting another section pauses monitoring; returning establishes fresh counter baselines. The shell continues while minimized or viewing another section. Turning its panel or the entire deck OFF, or closing the app, asks before ending an open shell. Stop the shell before installing an update.
 
-For sensors, obtain [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) separately. In **Options → Remote Web Server**, select IP **127.0.0.1**, port **8085**, and enable **Run**. Toku Control only reads that fixed loopback endpoint. It does not install a hardware driver, change fan speeds or need administrator rights for this connection. Sensor availability and any privileges required by LibreHardwareMonitor depend on the hardware.
+For sensors, obtain [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) separately. In **Options → Remote Web Server**, select IP **127.0.0.1**, port **8085**, and enable **Run**. GCM-90 only reads that fixed loopback endpoint. It does not install a hardware driver, change fan speeds or need administrator rights for this connection. Sensor availability and any privileges required by LibreHardwareMonitor depend on the hardware.
 
-Enable Terminal, then press **START POWERSHELL**. Saved visibility never starts a shell automatically. It opens in your home folder, without a PowerShell profile, with the same privileges as Toku Control. Use Quick Launch's administrator option for a separate elevated shell. Commands you type can modify files and access the network like normal PowerShell. OSC clipboard requests from command output are disabled; manual copy/paste remains available.
+Enable Terminal, then press **START POWERSHELL**. Saved visibility never starts a shell automatically. It opens in your home folder, without a PowerShell profile, with the same privileges as GCM-90. Use Quick Launch's administrator option for a separate elevated shell. Commands you type can modify files and access the network like normal PowerShell. OSC clipboard requests from command output are disabled; manual copy/paste remains available.
 
 ![All seven lower panels, using simulated data](docs/monitor-deck.png)
 
@@ -158,7 +166,7 @@ restores the arrangement if a group drag moves a module out of view.
 
 ## Local behavior and settings
 
-TOKU CONTROL has no accounts, remote-control server or application analytics.
+GCM-90 has no accounts, remote-control server or application analytics.
 Starting with 0.3.0, update checks contact the public GitHub repository over HTTPS.
 Checks run on startup by default and can be switched off in `+ updates`.
 Downloads happen only after `YES / UPDATE`. GitHub receives normal connection
@@ -186,7 +194,7 @@ app or Windows if desired.
 - Update packages are checked with SHA-256 before installation. This checks
   integrity against the official release feed; it is not a publisher code signature.
   A writable local folder and enough disk space are required. Close other copies
-  of TOKU CONTROL before updating. Offline/rate-limited checks and cancelled or
+  of GCM-90 before updating. Offline/rate-limited checks and cancelled or
   failed downloads leave the running version usable. File-lock problems may cause
   the updater to display an error and reopen the old version.
 - Output switching changes the Console and Multimedia playback defaults, not

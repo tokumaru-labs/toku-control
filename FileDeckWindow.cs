@@ -61,7 +61,7 @@ internal sealed class FileDeckWindow : RetroWindow
     public List<string> Favorites => settings.FileFavorites;
 
     public FileDeckWindow(Settings settings, bool preview, Action save, Action<string?> showDisk, string[]? paths = null)
-        : base("files", "TOKU CONTROL   /   FILE DECK", 1140, 720, true)
+        : base("files", "GCM-90   /   FILE DECK", 1140, 720, true)
     {
         this.settings = settings; this.save = save; Preview = preview;
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

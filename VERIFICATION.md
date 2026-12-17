@@ -22,13 +22,13 @@ The language check starts two preview processes with an isolated profile. It tes
 13. Globe: incoming/outgoing direction, failed/successful/network/local logon filtering, IPv4-mapped IPv6, private/reserved exclusions, deduplication, unavailable coordinates, XML bounds and native log access. UI checks use visibly marked fictional records. `--globe-self-test --globe-download-check --data-dir <isolated-folder> --result <file>` additionally downloads the official public database and tests offline decoding of a public test address. It never uploads collected addresses.
 
 14. FILE DECK checks in temporary folders cover window reuse, pane layouts, tabs, filtering, previews, favorites, viewer confirmation rules, copy and move guards, and launch restrictions in preview mode. Sending real files to the Recycle Bin and opening external apps are not exercised.
-15. DISK DECK checks cover synchronized city, list and radar selections, navigation history, local folder totals, scan limits, cancellation and the handoff to FILE DECK.
+15. DISK DECK checks cover synchronized tower and ring targets, rankings, motion, local totals, scan limits, cancellation and the handoff to FILE DECK. Recycle Bin checks use a test double for cancellation, volume substitution, changed totals, failure and rescan. The checks do not empty a real Recycle Bin.
 
 The local standard-user test reported Security log access denied. Parsing was verified with event fixtures; this does not claim that actual incoming attacks were observed. The optional live database download and local lookup passed with DB-IP City Lite's December 2026 database.
 
 Sensor parsing is tested against the upstream `/data.json` shape; this is not a claim that every hardware sensor or a physical fan was tested. GPU availability depends on the driver. Captures under `artifacts/` may contain local process/user information and are not published. `docs/monitor-deck.png` contains only simulated data.
 
-For the 0.7.0 release, use the public 0.6.0 user ZIP as the input to
+For the 0.7.1 release, use the public 0.7.0 user ZIP as the input to
 `verify-update.ps1`. Run against the final local candidate feed in an empty
 test directory and check the resulting version, native restart and retained settings.
 
