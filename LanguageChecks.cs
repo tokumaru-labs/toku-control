@@ -48,6 +48,12 @@ public sealed partial class ConsoleWindow
             OpenFileDeck(); await Task.Delay(250);
             checks["file deck"] = Descendants<Button>(fileDeck!).Any(b => (string)b.Content == (english ? "F5  Copy" : "F5  コピー"));
             Capture(fileDeck!, Image("files")); fileDeck!.Close();
+            Click(nav["disk"]);
+            var disk = diskDeck ?? throw new InvalidOperationException("Missing DISK DECK");
+            disk.UpdateLayout();
+            checks["disk deck"] = Descendants<Button>(disk).Any(b => b.Content as string == (english ? "BACK" : "戻る"))
+                && disk.Footer.Text.Contains(english ? "SAMPLE" : "サンプル");
+            Capture(disk, Image("disk")); disk.Close();
             Exception? failure = null;
             void Select(bool save)
             {

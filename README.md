@@ -18,6 +18,14 @@ Blue title bars, green LCD digits and adjustable CRT effects are part of the int
 
 Version 0.4.0 introduced Security Radar, local Defender history, optional Autorunsc comparisons, Intel Stream, detachable modules and three rest-clock themes with a 20/5 timer.
 
+### DISK DECK
+
+Open **+ disk deck**, **QUICK LAUNCH → DISK DECK** or the **DISK USED** graph in SYSTEM PULSE. These share one window. The launch option is `--disk-deck`. Choose a local folder to scan, or try **EXPLORE DEMO**. `--disk-deck-demo` opens just the sample. From FILE DECK, **DISK DECK** scans the active folder. Drive roots require an explicit choice.
+
+Click a building in **BYTE CITY** to see its path and contents in **DOS COMMANDER** and its share of the parent in **DISK RADAR**. Choose a folder in the list or radar to move the same selection. Use the lower list to go deeper, **UP** or Backspace for the parent and **BACK** for selection history. Each page maps up to six subfolders. The **FILE DECK** button opens the selected real folder with preview.
+
+The map uses a local, read-only snapshot of logical file lengths in decimal units. Use **RESCAN** after changes or **STOP** to cancel. Offline entries, reparse points and inaccessible paths may be skipped. The footer flags omissions and partial scans at 150,000 entries or 48 directory levels. Logical size can differ from disk space used.
+
 ### FILE DECK
 
 ![FILE DECK with two folders of sample files](docs/file-deck.png)
@@ -27,7 +35,13 @@ Tab changes the active pane. In four-pane mode click the route (e.g. **A → B**
 Use Ctrl+L for the address, Ctrl+F to filter names in the current folder, Ctrl+R to refresh,
 Ctrl+T/W for tabs and the star to toggle a locally stored favorite. The dropdown lists drives and favorites.
 
-F2 renames, F3 previews images or text (including Markdown), F5 copies, F6 moves, F7 creates a folder,
+The right preview pane starts open every time. Select a PDF, image, text or Markdown file in the active pane. Drag the divider to resize the preview or click **PREVIEW** to hide or show it.
+
+- Press Space or F3 in the file list for a larger view. Esc closes it. Use this explicit preview for network shares, online-only files, link targets (including linked parent folders), and PDFs larger than 64 MiB.
+- Use the PDF page buttons or the left/right arrow keys in the larger viewer. Use + and − to zoom images and PDFs, or FIT to reset.
+- Markdown supports headings, bullets, bold, quotes and code. External images and links stay inactive. Text is limited to the first 64K characters.
+
+F2 renames, F5 copies, F6 moves, F7 creates a folder,
 and Delete requests recycling on fixed drives. Cancel any Windows warning about permanent deletion.
 Double-click or press Enter to open common images, PDFs, plain text, audio and video directly in the default viewer. The app asks before launching other formats, including executables, scripts and shortcuts. Windows prompts still apply.
 **>_ PS** opens a separate Windows PowerShell at the current location. Preview mode disables external launches and writes.
@@ -190,7 +204,7 @@ app or Windows if desired.
 
 ## Build and verify
 
-Requires Windows and the .NET SDK pinned in `global.json` (10.0.402).
+Requires Windows and the .NET SDK pinned in `global.json` (10.0.405 or a later patch in the same feature band). Building the native PDF preview also requires Visual Studio 2022 or newer Build Tools with Desktop development with C++ and a Windows SDK including C++/WinRT.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1

@@ -29,7 +29,18 @@ public sealed partial class ConsoleWindow
         systemPanel.RowDefinitions.Add(new RowDefinition());
         systemPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         systemPanel.ColumnDefinitions.Add(new ColumnDefinition()); systemPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
-        var live = Retro.Col(Line("CPU", cpuValue, cpuGraph), Line("RAM", ramValue, ramGraph), Line("DISK\nUSED", diskValue, diskGraph));
+        var disk = Line("DISK\nUSED >", diskValue, diskGraph);
+        disk.Background = System.Windows.Media.Brushes.Transparent;
+        disk.Cursor = System.Windows.Input.Cursors.Hand;
+        disk.Focusable = true;
+        disk.ToolTip = UiLang.T("システムドライブの使用率。クリックで DISK DECK を開く", "System drive usage. Click to open DISK DECK.");
+        System.Windows.Automation.AutomationProperties.SetName(disk, "DISK USED / DISK DECK");
+        disk.MouseLeftButtonDown += (_,e) => { e.Handled = true; OpenDiskDeck(); };
+        disk.KeyDown += (_,e) =>
+        {
+            if (e.Key is System.Windows.Input.Key.Enter or System.Windows.Input.Key.Space) { e.Handled = true; OpenDiskDeck(); }
+        };
+        var live = Retro.Col(Line("CPU", cpuValue, cpuGraph), Line("RAM", ramValue, ramGraph), disk);
         live.ToolTip = UiLang.T("システム全体 / 1秒更新 / 90秒履歴。DISK USEDはシステムドライブの容量使用率", "System totals / 1 s refresh / 90 s history. DISK USED shows system drive usage.");
         systemPanel.Children.Add(live);
         Grid.SetRow(systemSummary, 1); systemPanel.Children.Add(systemSummary);

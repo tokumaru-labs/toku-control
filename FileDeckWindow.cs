@@ -18,7 +18,7 @@ public sealed partial class ConsoleWindow
         if (monitorClosing || shuttingDown) return;
         if (fileDeck == null)
         {
-            fileDeck = new(settings, preview, Save, preview ? fileDeckCheckPaths : null);
+            fileDeck = new(settings, preview, Save, OpenDiskDeck, preview ? fileDeckCheckPaths : null);
             fileDeck.Apply(settings);
             fileDeck.Closed += (_, _) => fileDeck = null;
             fileDeck.Show();
@@ -37,7 +37,16 @@ internal sealed class FileDeckWindow : RetroWindow
     readonly UniformGrid panels = new() { Margin = new Thickness(3, 0, 3, 0) };
     readonly Dictionary<Command, Button> actions = [];
     readonly Dictionary<int, Button> modes = [];
-    readonly Button route, pin;
+    readonly Button route, pin, togglePreview;
+    readonly Button disk;
+    internal DeckPreviewPane Side { get; } = new(automatic: true);
+    readonly ColumnDefinition previewColumn = new() { Width = new GridLength(3, GridUnitType.Star), MinWidth = 202 };
+    readonly GridSplitter divider = new()
+    {
+        Width = 5, HorizontalAlignment = HorizontalAlignment.Stretch, Background = Retro.Brush("#27365A"),
+        ResizeDirection = GridResizeDirection.Columns, ResizeBehavior = GridResizeBehavior.PreviousAndNext
+    };
+    GridLength previewWidth;
     readonly TextBlock transfer = Retro.Label("", Retro.Cyan, 12);
     readonly string[] initial;
     readonly DockPanel work = new();
@@ -51,7 +60,7 @@ internal sealed class FileDeckWindow : RetroWindow
     public bool Preview { get; }
     public List<string> Favorites => settings.FileFavorites;
 
-    public FileDeckWindow(Settings settings, bool preview, Action save, string[]? paths = null)
+    public FileDeckWindow(Settings settings, bool preview, Action save, Action<string?> showDisk, string[]? paths = null)
         : base("files", "TOKU CONTROL   /   FILE DECK", 1140, 720, true)
     {
         this.settings = settings; this.save = save; Preview = preview;
@@ -79,6 +88,14 @@ internal sealed class FileDeckWindow : RetroWindow
             var b = Retro.Button(label, tip, () => _ = Execute(command));
             actions.Add(command, b); to.Children.Add(b);
         }
+        togglePreview = Retro.Button(UiLang.T("プレビュー", "PREVIEW"), UiLang.T("右側のプレビューを表示 / 非表示", "Show or hide the preview pane"), TogglePreview);
+        tools.Children.Add(togglePreview);
+        disk = Retro.Button("DISK DECK", UiLang.T("作業中のフォルダーの容量を解析", "Analyze the active folder"), () =>
+        {
+            if (!Busy && Active.Ready) showDisk(Preview ? null : Active.Folder);
+        });
+        disk.Foreground = Retro.Green;
+        tools.Children.Add(disk);
         Add(tools, Command.Explorer, "EXPLORER", UiLang.T("作業中のフォルダーをエクスプローラーで開く", "Open the active folder in File Explorer"));
         Add(tools, Command.Shell, ">_ PS", UiLang.T("ここで Windows PowerShell を別ウィンドウで起動", "Open a separate Windows PowerShell window here"));
         pin = Retro.Button("PIN", UiLang.T("最前面に固定", "Keep on top"), () => { Topmost = !Topmost; Sync(); });
@@ -91,21 +108,45 @@ internal sealed class FileDeckWindow : RetroWindow
         DockPanel.SetDock(bar, Dock.Top); work.Children.Add(bar);
         var commands = new UniformGrid { Rows = 1, Margin = new Thickness(3, 1, 3, 2) };
         Add(commands, Command.Rename, UiLang.T("F2  名前変更", "F2  Rename"), UiLang.T("選択した項目の名前を変更", "Rename the selected item"));
-        Add(commands, Command.View, UiLang.T("F3  表示", "F3  View"), UiLang.T("画像・テキストをプレビュー。PDFなどは既定のアプリで開く", "Preview images and text. Open PDFs and other supported files in the default app."));
+        Add(commands, Command.View, UiLang.T("F3  表示", "F3  View"), UiLang.T("PDF・画像・テキストを拡大表示。その他は既定のアプリで開く", "Large PDF, image or text preview. Other formats open in the default app."));
         Add(commands, Command.Copy, UiLang.T("F5  コピー", "F5  Copy"), UiLang.T("表示中の転送先にコピー / 上書きなし", "Copy to the indicated destination without overwriting"));
         Add(commands, Command.Move, UiLang.T("F6  移動", "F6  Move"), UiLang.T("表示中の転送先に移動 / 上書きなし", "Move to the indicated destination without overwriting"));
         Add(commands, Command.Create, UiLang.T("F7  新規", "F7  New"), UiLang.T("新しいフォルダーを作成", "Create a folder"));
         Add(commands, Command.Recycle, UiLang.T("Del  ごみ箱", "Del  Recycle"), UiLang.T("選択した項目をごみ箱へ", "Move selected items to the Recycle Bin"));
         actions[Command.Recycle].Foreground = Retro.Red;
         DockPanel.SetDock(commands, Dock.Bottom); work.Children.Add(commands);
-        work.Children.Add(panels); Layout.Children.Add(work);
+        var body = new Grid();
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(7, GridUnitType.Star), MinWidth = 506 });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        body.ColumnDefinitions.Add(previewColumn);
+        body.Children.Add(panels);
+        Grid.SetColumn(divider, 1); body.Children.Add(divider);
+        Grid.SetColumn(Side, 2); body.Children.Add(Side);
+        work.Children.Add(body); Layout.Children.Add(work);
         Footer.Text = preview ? UiLang.T("PREVIEW   /   読み取り専用・外部起動なし", "PREVIEW   /   Read only · External apps disabled") :
             UiLang.T("Tab  ペイン切替    Ctrl+L  パス    Ctrl+F  絞り込み    Ctrl+T / W  タブ    Ctrl+R  更新", "Tab  Switch pane    Ctrl+L  Path    Ctrl+F  Filter    Ctrl+T / W  Tabs    Ctrl+R  Refresh");
         Footer.Foreground = Retro.Brush("#9CB6D7");
         PreviewKeyDown += OnShortcut;
         Closing += (_, e) => { if (Busy) { e.Cancel = true; Footer.Text = UiLang.T("処理中です。完了までお待ちください。", "Working. Wait for the operation to finish."); } };
-        Closed += (_, _) => { foreach (var p in panes) p.Stop(); };
+        Closed += (_, _) => { Side.Stop(); foreach (var p in panes) p.Stop(); };
         SetMode(2);
+    }
+
+    internal void TogglePreview()
+    {
+        if (Side.Visibility == Visibility.Visible)
+        {
+            previewWidth = previewColumn.Width;
+            Side.Visibility = divider.Visibility = Visibility.Collapsed;
+            previewColumn.MinWidth = 0; previewColumn.Width = new GridLength(0);
+            Side.Stop();
+        }
+        else
+        {
+            previewColumn.MinWidth = 202; previewColumn.Width = previewWidth;
+            Side.Visibility = divider.Visibility = Visibility.Visible;
+        }
+        Sync();
     }
 
     internal void SetMode(int count)
@@ -145,6 +186,11 @@ internal sealed class FileDeckWindow : RetroWindow
         for (int i = 0; i < Count; i++) panes[i].Highlight(i == active);
         pin.Foreground = Topmost ? Retro.Green : Retro.Text;
         int selected = Active.Rows.SelectedItems.Count;
+        bool show = Side.Visibility == Visibility.Visible;
+        disk.IsEnabled = !Busy && Active.Ready;
+        togglePreview.Background = show ? Retro.Title : Retro.Background;
+        togglePreview.Foreground = show ? Retro.Cyan : Retro.Text;
+        if (show) Side.Select(Active.Ready && selected == 1 ? Active.Rows.SelectedItem as DeckItem : null, selected);
         bool canTransfer = Count > 1 && Destination.Ready && !FileDeckIO.Paths.Equals(Active.Folder, Destination.Folder);
         route.Content = Count == 1 ? $"[{Active.Id}]" : $" {Active.Id} → {Destination.Id} " + (Count == 4 ? "▾" : "");
         route.Foreground = Retro.Green; route.IsHitTestVisible = Count == 4; route.Focusable = Count == 4;
@@ -197,6 +243,13 @@ internal sealed class FileDeckWindow : RetroWindow
             ActivatePane(panes[(active + (Keyboard.Modifiers == ModifierKeys.Shift ? Count - 1 : 1)) % Count]);
             Active.Rows.Focus();
         }
+        else if (key == K.Space && Keyboard.Modifiers == ModifierKeys.None && Active.Rows.IsKeyboardFocusWithin)
+        {
+            // Space must never hand an unknown file to the shell or hijack text entry.
+            if (!Active.Ready || Active.Rows.SelectedItems.Count != 1 || Active.Rows.SelectedItem is not DeckItem item ||
+                !FileDeckPreview.Supports(item)) return;
+            if (!e.IsRepeat) View(item);
+        }
         else if (Keyboard.Modifiers == ModifierKeys.None && e.OriginalSource is not TextBox)
         {
             Command? command = key switch
@@ -219,12 +272,12 @@ internal sealed class FileDeckWindow : RetroWindow
     public void OpenFile(DeckItem item)
     {
         if (Busy) return;
-        if (Preview) { _ = View(item); return; }
+        if (Preview) { View(item); return; }
         try { FileDeckIO.OpenAssociated(item.Path, Confirm, start => Process.Start(start)?.Dispose()); }
         catch (Exception ex) { Error(ex); }
     }
 
-    async Task View(DeckItem item)
+    void View(DeckItem item)
     {
         if (!FileDeckPreview.Supports(item))
         {
@@ -234,12 +287,20 @@ internal sealed class FileDeckWindow : RetroWindow
         }
         try
         {
-            var visual = await FileDeckPreview.Load(item);
-            if (!IsVisible) return;
-            var dialog = new RetroWindow("view", "FILE DECK   /   PREVIEW", Math.Min(850, ActualWidth - 20), Math.Min(640, ActualHeight - 20))
+            var view = new DeckPreviewPane(automatic: false);
+            var dialog = new RetroWindow("view", "FILE DECK   /   PREVIEW", Math.Min(980, ActualWidth - 20), Math.Min(780, ActualHeight - 20))
                 { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-            dialog.Footer.Text = UiLang.T("ESC  閉じる    /    ", "ESC  Close    /    ") + item.Name;
-            dialog.Layout.Children.Add(visual); dialog.ShowDialog();
+            dialog.Footer.Text = UiLang.T("ESC  閉じる", "ESC  Close") +
+                (item.Kind == "PDF" ? UiLang.T("    /    ← →  ページ送り", "    /    ← →  Turn page") : "");
+            dialog.Layout.Children.Add(view);
+            dialog.Closed += (_, _) => view.Stop();
+            dialog.PreviewKeyDown += (_, e) =>
+            {
+                if (item.Kind != "PDF" || e.Key is not (K.Left or K.Right)) return;
+                view.Move(e.Key == K.Left ? -1 : 1); e.Handled = true;
+            };
+            view.Select(item, 1, ReferenceEquals(item, Side.Item) ? Side.Index : 0);
+            dialog.ShowDialog();
         }
         catch (Exception e) { if (IsVisible) Error(e); }
     }
@@ -269,7 +330,7 @@ internal sealed class FileDeckWindow : RetroWindow
         if (command == Command.View)
         {
             if (selected[0].Folder) await source.Navigate(selected[0].Path);
-            else await View(selected[0]);
+            else View(selected[0]);
             return;
         }
         if (Preview) return;
