@@ -75,6 +75,12 @@ internal static class FileDeckIO
             throw new IOException(UiLang.T("リンクの操作にはエクスプローラーを使用してください。\n", "Use File Explorer to work with links.\n") + source.Path);
     }
 
+    internal static string[] ClipboardPaths(DeckItem[] items)
+    {
+        foreach(var item in items) Verify(item);
+        return items.Select(x=>x.Path).ToArray();
+    }
+
     static void Move(DeckItem item, string to)
     {
         Verify(item);

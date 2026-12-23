@@ -11,6 +11,8 @@ internal sealed class DiskItem(string name, DiskItem? parent, bool folder)
     public bool Folder { get; } = folder;
     public string FullPath => Parent == null ? Name : Path.Combine(Parent.FullPath, Name);
     public long Bytes { get; private set; }
+    public DateTime CreatedUtc { get; init; }
+    public DateTime WrittenUtc { get; init; }
     public int Files { get; private set; }
     public int Rank { get; private set; }
     public List<DiskItem> Children { get; } = [];
@@ -27,13 +29,13 @@ internal sealed class DiskItem(string name, DiskItem? parent, bool folder)
         return $"{n:0.##} {units[i]}";
     }
 
-    public DiskItem AddFolder(string label)
+    public DiskItem AddFolder(string label, DateTime createdUtc = default, DateTime writtenUtc = default)
     {
-        var item = new DiskItem(label, this, true);
+        var item = new DiskItem(label, this, true) { CreatedUtc = createdUtc, WrittenUtc = writtenUtc };
         Children.Add(item); return item;
     }
-    public void AddFile(string label, long bytes) =>
-        Children.Add(new DiskItem(label, this, false) { Bytes = bytes, Files = 1 });
+    public void AddFile(string label, long bytes, DateTime createdUtc = default, DateTime writtenUtc = default) =>
+        Children.Add(new DiskItem(label, this, false) { Bytes = bytes, Files = 1, CreatedUtc = createdUtc, WrittenUtc = writtenUtc });
 
     public void Finish()
     {
@@ -103,7 +105,8 @@ internal sealed record DiskSnapshot(DiskItem Root, int Skipped, bool Limited, bo
         token.ThrowIfCancellationRequested();
         var start = LocalFolder(path);
         const FileAttributes skip = FileAttributes.ReparsePoint | FileAttributes.Offline;
-        var root = new DiskItem(start.FullName, null, true);
+        var root = new DiskItem(start.FullName, null, true)
+            { CreatedUtc=start.CreationTimeUtc, WrittenUtc=start.LastWriteTimeUtc };
         int skipped = 0, seen = 0;
         bool limited = false;
         void Walk(DiskItem item, DirectoryInfo folder, int depth)
@@ -122,8 +125,8 @@ internal sealed record DiskSnapshot(DiskItem Root, int Skipped, bool Limited, bo
                     try
                     {
                         if ((entry.Attributes & skip) != 0) { skipped++; continue; }
-                        if (entry is DirectoryInfo sub) Walk(item.AddFolder(sub.Name), sub, depth + 1);
-                        else if (entry is FileInfo file) item.AddFile(file.Name, file.Length);
+                        if (entry is DirectoryInfo sub) Walk(item.AddFolder(sub.Name, sub.CreationTimeUtc, sub.LastWriteTimeUtc), sub, depth + 1);
+                        else if (entry is FileInfo file) item.AddFile(file.Name, file.Length, file.CreationTimeUtc, file.LastWriteTimeUtc);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { skipped++; }
                     if (seen > limit) break;

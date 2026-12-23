@@ -229,6 +229,19 @@ internal sealed class FileDeckWindow : RetroWindow
         {
             switch (key)
             {
+                case K.C or K.X when Active.Rows.IsKeyboardFocusWithin:
+                    if(!Preview && !e.IsRepeat && Active.Ready && Active.Selection is {Length:>0} selected)
+                    {
+                        try
+                        {
+                            var files=FileDeckIO.ClipboardPaths(selected);
+                            DiskShellMenu.ToClipboard(files,key==K.X);
+                            Footer.Text=(key==K.X?UiLang.T("切り取り","Cut"):UiLang.T("コピー","Copied"))+
+                                UiLang.T($"   /   {files.Length:N0} 件",$"   /   {files.Length:N0} items");
+                        }
+                        catch(Exception ex) { Error(ex); }
+                    }
+                    break;
                 case K.L: Active.Address.Focus(); Active.Address.SelectAll(); break;
                 case K.F: Active.Query.Focus(); Active.Query.SelectAll(); break;
                 case K.T: if (!e.IsRepeat) Active.NewTab(); break;

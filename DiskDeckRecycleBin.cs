@@ -95,7 +95,7 @@ internal sealed partial class DiskDeckWindow
         string? drive = BinDrive();
         emptyBin.Visibility = drive == null ? Visibility.Collapsed : Visibility.Visible;
         emptyBin.IsEnabled = drive != null && snapshot?.ScanVolumeId != null &&
-            request == null && !opening && !handlingBin && !closed;
+            request == null && !opening && !itemBusy && !handlingBin && !closed;
         if (drive == null) return;
         string label = drive[..2] + T(" ごみ箱を空に…", " EMPTY BIN…");
         emptyBin.Content = label;

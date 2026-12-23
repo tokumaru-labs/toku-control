@@ -29,6 +29,7 @@ internal sealed class DiskMap(bool radar, Action<DiskItem> open) : Canvas
     {
         Width = 96, TextAlignment = TextAlignment.Center, Foreground = beam, FontSize = 19, IsHitTestVisible = false
     };
+    internal Action<DiskItem,Point?>? Context { get; set; }
     internal Action<DiskItem?>? Inspect { get; set; }
 
     public void Motion(bool enabled)
@@ -105,6 +106,9 @@ internal sealed class DiskMap(bool radar, Action<DiskItem> open) : Canvas
         control.ToolTip = item.FullPath + "\n" + detail + UiLang.T("   /   親フォルダー内", "   /   within parent");
         ToolTipService.SetInitialShowDelay(control, 220);
         AutomationProperties.SetName(control, item.Name + " " + detail);
+        control.MouseRightButtonDown += (_,_)=>Context?.Invoke(item,null);
+        control.MouseRightButtonUp += (_,e) =>
+        { e.Handled=true; Context?.Invoke(item,control.PointToScreen(e.GetPosition(control))); };
         control.MouseEnter += (_, _) => Inspect?.Invoke(item);
         control.MouseLeave += (_, _) => Inspect?.Invoke(null);
         control.MouseLeftButtonDown += (_, e) => { e.Handled = true; open(item); };

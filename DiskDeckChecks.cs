@@ -147,6 +147,80 @@ internal sealed partial class DiskDeckWindow
         {
             Directory.CreateDirectory(directory);
             await Task.Delay(120);
+            Assert("street sample", CityVisible && plan?.Ranking.Length==96 && plan.Districts.Length==6 &&
+                snapshot?.Root.Bytes==400_000_000_000L && chosen?.Address=="B-09");
+            var video=plan!.Ranking.Single(f=>f.Address=="F-12");
+            var game=plan.Ranking.Single(f=>f.Address=="D-05");
+            Assert("known families",video.Kind=="video" && game.Kind=="game");
+            SelectLot(video.Item);
+            PeekLot(game);
+            Assert("hover leaves the file alone",scope.Text.Contains("Racing.bin") && chosen==video &&
+                listing.SelectedItem==video.Item && activeMeta.Text.Contains("F-12"));
+            PeekLot(null);
+            plateButtons[video].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert("sample cannot open files",!CanAct(video.Item) && CompleteMapClick(2) && !CompleteMapClick(2));
+            SelectLot(game.Item);
+            skyButtons[game].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert("sky and street refer to the real item",chosen==game && plateButtons.ContainsKey(game) &&
+                listing.SelectedItem==game.Item && address.Text==game.Item.FullPath && current==game.Item.Parent);
+            Assert("blank double click",!CompleteMapClick(1) && !CompleteMapClick(2));
+            UpdateLayout();
+            ConsoleWindow.Capture(this,Path.Combine(directory,"byte-city.png"));
+            dayNight.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert("night keeps the address",street.Night && chosen==game && plateButtons.ContainsKey(game));
+            dayNight.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var adjacent=plan.Ranking.Single(f=>f.Address=="D-08");
+            ChooseItem(game.Item,Order.Address,ModifierKeys.None);
+            ChooseItem(adjacent.Item,Order.Address,ModifierKeys.Shift);
+            Assert("address range",selection.Count==4 && selection.Contains(game.Item) && selection.Contains(adjacent.Item) &&
+                plateButtons[game].BorderBrush==markedBorder && plateButtons[adjacent].BorderBrush==goldStreet);
+            ChooseItem(video.Item,Order.Address,ModifierKeys.Control);
+            Assert("add across blocks",selection.Count==5 && chosen==video && selection.Contains(game.Item));
+            int beforeMenu=selection.Revision;
+            ItemMenu(game.Item,new Point());
+            Assert("right-click inside preserves batch",selection.Revision==beforeMenu && selection.Count==5);
+            var outside=plan.Ranking.First(f=>!selection.Contains(f.Item));
+            ItemMenu(outside.Item,new Point());
+            Assert("right-click outside replaces batch",selection.Count==1 && selection.Lead==outside.Item);
+            Assert("old focus never wins over a right-click",CommandTarget(video.Item)==outside.Item);
+            ChooseItem(plan.Ranking[0].Item,Order.Size,ModifierKeys.None);
+            ChooseItem(plan.Ranking[3].Item,Order.Size,ModifierKeys.Shift);
+            Assert("sky size range",selection.Items.SetEquals(plan.Ranking.Take(4).Select(f=>f.Item)));
+            SelectAllHere(Order.Address);
+            Assert("select current block",selection.Count==16 && selection.Items.All(i=>plan.Files[i].Block==district!.Id));
+            Assert("demo batch locked",!copySelected.IsEnabled && !cutSelected.IsEnabled && !trashSelected.IsEnabled);
+            ConsoleWindow.Capture(this,Path.Combine(directory,"multiple-selection.png"));
+            ClearSelection();
+            Assert("clear all surfaces",!selection.Items.Any() && chosen==null && listing.SelectedItems.Count==0);
+            var rows=current.Children.ToArray();
+            SelectAllHere(Order.Contents);
+            Assert("commander multi-select",listing.SelectionMode==SelectionMode.Extended &&
+                listing.SelectedItems.Count==rows.Length && selection.Bytes==current.Bytes);
+            ChooseItem(rows[0],Order.Contents,ModifierKeys.Control,false);
+            Assert("commander toggle",!listing.SelectedItems.Contains(rows[0]) && selection.Count==rows.Length-1);
+            ClearSelection();
+            var siblings=area.Directories;
+            ChooseItem(siblings[0],Order.Folders,ModifierKeys.None);
+            ChooseItem(siblings[^1],Order.Folders,ModifierKeys.Shift);
+            Assert("folder range",selection.Items.SetEquals(siblings));
+            var review=new SelectionDialog(this,[game.Item,video.Item],true);
+            Assert("review lists both; cancel default",review.Paths.Items.Count==2 && review.CancelAction.IsDefault &&
+                review.CancelAction.IsCancel && review.RecycleAction?.IsDefault==false);
+            review.Close();ClearSelection();
+            // A-03's gold label sits on top of A-02's roof. Right-clicking
+            // that label must never act on the file underneath it.
+            var labels=new DiskItem(@"D:\",null,true);
+            for(int i=1;i<=7;i++) labels.AddFile($"{i:00}.txt",1);
+            labels.Finish();
+            var mini=new ByteCityPlan(new DiskSnapshot(labels,0,false));
+            var probe=new ByteCitySurface(sprites);
+            probe.SetPage(mini.Districts,false);
+            var front=mini.Ranking.Single(f=>f.Address=="A-03");
+            Assert("overlap fixture",probe.At(new Point(63,224))?.Address=="A-02");
+            probe.FocusLot(front);
+            Assert("address label owns clicks",probe.At(new Point(63,224))==front &&
+                probe.At(new Point(front.PlateX,front.PlateY))==front);
+            UseStreet(false); ShowSample(); UpdateLayout();
             ConsoleWindow.Capture(this, Path.Combine(directory,"disk-deck.png"));
             Assert("initial demo", Synced(@"D:\Games","RPG") && amount.Text == "144 GB");
             var towers = city.Children.OfType<DiskMap.Glyph>().ToArray();
@@ -218,6 +292,7 @@ internal sealed partial class DiskDeckWindow
                 { destination = folder; handoffs++; return Task.FromResult(false); }, bin);
             try
             {
+                normal.UseStreet(false);
                 normal.Show(); normal.UpdateLayout();
                 normal.GoUp();
                 Assert("normal launch waits for a folder", normal.welcome.IsVisible && normal.snapshot == null &&
@@ -228,6 +303,55 @@ internal sealed partial class DiskDeckWindow
                 Assert("demo cannot open a sample path",handoffs == 0 && !normal.reveal.IsEnabled);
                 normal.Analyze(root);
                 await normal.PendingScan;
+                var pageStart=normal.area.Directories[0];
+                normal.FolderGesture(pageStart);
+                normal.next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert("next page preserves first folder",normal.page==1 && normal.selection.Anchor==pageStart);
+                normal.ChooseItem(normal.area.Directories[6],Order.Folders,ModifierKeys.Shift);
+                Assert("folder range across pages",normal.selection.Count==7 && normal.selection.Contains(pageStart));
+                normal.GoUp();
+                normal.SelectAllHere(Order.Contents);
+                Assert("folder batch selection",normal.selection.Count==7 && normal.listing.SelectedItems.Count==7);
+                normal.SetBatchBusy(true);
+                normal.listing.UnselectAll();
+                Assert("batch freezes input",!normal.main.IsEnabled && !normal.commands.IsEnabled &&
+                    normal.selection.Count==7 && !normal.trashSelected.IsEnabled);
+                normal.SetBatchBusy(false);
+                Assert("batch restores command targets",normal.main.IsEnabled && normal.commands.IsEnabled &&
+                    normal.selection.Items.SetEquals(normal.listing.SelectedItems.Cast<DiskItem>()));
+                var cancelBatch=normal.Dispatcher.InvokeAsync(()=>
+                {
+                    var reviewAll=normal.OwnedWindows.OfType<SelectionDialog>().Single();
+                    Assert("all paths in confirmation",reviewAll.Paths.Items.Count==7 &&
+                        !normal.trashSelected.IsEnabled && reviewAll.CancelAction.IsDefault);
+                    reviewAll.CancelAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                },DispatcherPriority.ApplicationIdle);
+                normal.ActOnSelection(DiskShellMenu.Action.Recycle);
+                await normal.PendingBatch;
+                await cancelBatch;
+                Assert("cancel leaves every item",Directory.GetDirectories(root).Length==7 &&
+                    normal.selection.Count==7 && bin.Deletions==0 && !normal.itemBusy);
+                normal.UseStreet(true);
+                var real=normal.plan!.Ranking.Single(f=>f.Item.Name=="right.dat");
+                normal.SelectLot(real.Item);
+                normal.RightPick(real.Item,null);
+                normal.RightPick(normal.plan.Ranking.Single(f=>f.Item.Name=="left.dat").Item,new Point());
+                Assert("right button drag cancels",normal.rightPress==null && normal.chosen==real);
+                Assert("street handoff to nested folder",normal.current.FullPath==right &&
+                    normal.listing.SelectedItem==real.Item && DiskTarget.Read(real.Item).Path==Path.Combine(right,"right.dat"));
+                File.AppendAllText(real.Item.FullPath,"changed");
+                try { DiskTarget.Read(real.Item); Assert("changed file rejected",false); }
+                catch (IOException) { Assert("changed file rejected",true); }
+                File.WriteAllBytes(real.Item.FullPath,new byte[768]);
+                Directory.SetLastWriteTimeUtc(right,DateTime.UtcNow.AddMinutes(-15));
+                await normal.Reveal();
+                Assert("changed directory blocked before handoff",handoffs==0 && normal.Footer.Foreground==Retro.Amber);
+                normal.UseStreet(false);
+                normal.GoBack();
+                Directory.SetLastWriteTimeUtc(root,DateTime.UtcNow.AddMinutes(-10));
+                await normal.Reveal();
+                Assert("changed scan root blocked before handoff",handoffs==0 && normal.Footer.Foreground==Retro.Amber);
+                await normal.Load(root);
                 await normal.Reveal();
                 Assert("busy handoff preserves scan",handoffs == 1 && normal.Footer.Foreground == Retro.Amber &&
                     normal.snapshot?.Root.Name == root && normal.reveal.IsEnabled);

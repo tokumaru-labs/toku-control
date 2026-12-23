@@ -1,4 +1,4 @@
-GCM-90 v0.7.1 - Tokumaru Labs
+GCM-90 v0.8.0 - Tokumaru Labs
 
 旧称 Toku Control。ZIPをすべて展開して、一番上の TokuControl.exe を起動します。
 Formerly Toku Control. The launcher is still TokuControl.exe.
@@ -7,14 +7,21 @@ Formerly Toku Control. The launcher is still TokuControl.exe.
 上部の「日本語 / EN」で表示言語を選べます。初期設定は日本語です。
 
 DISK DECK
-Choose a folder or try EXPLORE DEMO. Click a building in BYTE CITY to see
-the same folder in DOS COMMANDER and DISK RADAR. Scanning is read-only.
-Hover for size and rank. Outer segments and smaller towers open subfolders.
-Double-click a real folder to preview it in FILE DECK. FX toggles motion.
-フォルダーを選ぶか、デモで試せます。BYTE CITY のビルをクリックすると、
-DOS COMMANDER と DISK RADAR が同じフォルダーに切り替わります。
-ビルや扇形にカーソルを合わせると容量と順位を表示します。外周と周りのビルはサブフォルダーです。
-解析は読み取り専用です。実フォルダーはダブルクリックで FILE DECK に開けます。FX で動きを切り替えます。
+Choose a folder or try EXPLORE DEMO. Scans are read-only. In BYTE CITY,
+pick a file in the sky index to see its building. RADAR shows folder totals.
+Double-click to preview an image, play a video in its default app or open a
+folder in FILE DECK. Right-click for Explorer and file actions.
+Ctrl-click toggles one item. Shift-click selects a range. Check the selection
+with LIST. Use Ctrl+C or Ctrl+X, then Ctrl+V in Explorer. Delete asks before
+moving the selection to the Recycle Bin. File actions are disabled in the demo.
+フォルダーを選ぶか、デモで試せます。解析は読み取り専用です。BYTE CITY の空の索引で
+ファイルを選ぶと、地上の番地が光ります。「容量図」でフォルダーごとの容量を見られます。
+ダブルクリックで画像をプレビューし、動画は既定のアプリ、フォルダーは FILE DECK で開きます。
+Ctrl＋クリックで追加・解除、Shift＋クリックで範囲選択。「選択一覧」で対象を確認できます。
+右クリックで操作メニューを開けます。Ctrl+C でコピー、Ctrl+X で切り取り、エクスプローラーの
+貼り付け先で Ctrl+V。Delete は確認後にごみ箱へ移動します。デモではファイル操作はできません。
+
+EMPTY BIN / ごみ箱を空にする
 実フォルダーの解析後、ドライブ名付きの「ごみ箱を空に…」で件数と容量を確認できます。
 「完全に削除」はそのドライブのごみ箱全体に適用され、元に戻せません。
 After a scan, EMPTY BIN… shows the drive, count and size. DELETE PERMANENTLY

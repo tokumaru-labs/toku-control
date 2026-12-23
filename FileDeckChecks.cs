@@ -300,6 +300,7 @@ public sealed partial class ConsoleWindow
             diskButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var map = diskDeck ?? throw new InvalidOperationException("Missing active directory map");
             await map.PendingScan;
+            map.UseStreet(false);
             map.UpdateLayout();
             Check("DISK DECK opens active directory", diskButton.IsEnabled &&
                 Descendants<TextBox>(map).Any(t => t.IsReadOnly && t.Text == a) &&
