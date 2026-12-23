@@ -29,12 +29,52 @@ jobs:
           if ($LASTEXITCODE) { throw 'Could not install pinned Velopack CLI.' }
           ./package.ps1 -Vpk (Join-Path $tools 'vpk.exe')
           $version = ([xml](Get-Content TokuControl.csproj -Raw)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText.Trim()
+          "GCM_VERSION=$version" >> $env:GITHUB_ENV
           $dir = "artifacts/release-v$version"
           $source = "GCM-90-v$version-source.zip"
           git -c core.autocrlf=false -c core.eol=lf archive --format=zip -o "$dir/$source" HEAD
           if ($LASTEXITCODE) { throw 'Source archive failed.' }
           $hash = (Get-FileHash "$dir/$source" -Algorithm SHA256).Hash.ToLowerInvariant()
           Add-Content -LiteralPath "$dir/SHA256SUMS.txt" -Value "$hash  $source" -Encoding utf8
+      - name: Check BYTE CITY and FILE DECK in the Windows build
+        shell: pwsh
+        run: |
+          # The full verify.ps1 suite also needs physical display and audio devices.
+          $exe = "$PWD/artifacts/publish-v$env:GCM_VERSION/TokuControl.exe"
+          foreach ($deck in 'disk-deck', 'file-deck') {
+            $out = "artifacts/verification/$deck"
+            $argsForDeck = "--preview --data-dir $out-state --$deck-check-dir $out"
+            $p = Start-Process -FilePath $exe -ArgumentList $argsForDeck -PassThru -Wait -WindowStyle Hidden
+            if ($p.ExitCode -ne 0) { throw "$deck preview checks failed with exit code $($p.ExitCode)." }
+            $report = Get-Content -LiteralPath "$out/$deck-checks.json" -Raw | ConvertFrom-Json
+            if ($report.passed -ne $true) { throw "Missing passing $deck report." }
+          }
+          foreach ($shot in 'byte-city.png', 'multiple-selection.png') {
+            if ((Get-Item -LiteralPath "artifacts/verification/disk-deck/$shot").Length -eq 0) {
+              throw "Empty demo screenshot $shot."
+            }
+          }
+      - name: Test the update from the public v0.7.1 portable ZIP
+        shell: pwsh
+        run: |
+          $old = Join-Path $env:RUNNER_TEMP 'GCM-90-v0.7.1-win-x64.zip'
+          Invoke-WebRequest -Uri 'https://github.com/tokumaru-labs/toku-control/releases/download/v0.7.1/GCM-90-v0.7.1-win-x64.zip' -OutFile $old
+          if ((Get-FileHash -LiteralPath $old -Algorithm SHA256).Hash -ne '5ba638c1e4cd9b9bef6201272ca3ba3e35834b9d7aa753b30afb4ee8276b19ba') {
+            throw 'The v0.7.1 fixture does not match its published SHA-256 digest.'
+          }
+          ./verify-update.ps1 -OldZip $old -CandidateFeed "artifacts/release-v$env:GCM_VERSION" -Destination "$PWD/artifacts/upgrade"
+      - name: Save test reports and synthetic demo screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: portable-checks
+          path: |
+            artifacts/verification/disk-deck/disk-deck-checks.json
+            artifacts/verification/disk-deck/byte-city.png
+            artifacts/verification/disk-deck/multiple-selection.png
+            artifacts/verification/file-deck/file-deck-checks.json
+            artifacts/upgrade/native-update-checks.json
+          retention-days: 3
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: TokuControl-win-x64-candidate
