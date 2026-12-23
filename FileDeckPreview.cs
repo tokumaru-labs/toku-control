@@ -45,7 +45,8 @@ internal static partial class FileDeckPreview
             throw new IOException(UiLang.T("64 MiB を超える PDF は F3 で表示します。", "Press F3 to preview a PDF larger than 64 MiB."));
     }
 
-    static bool Picture(string kind) => kind is "PNG" or "JPG" or "JPEG" or "GIF" or "BMP";
+    internal static bool Picture(string kind) => kind is "PNG" or "JPG" or "JPEG" or "GIF" or "BMP"
+        or "JFIF" or "WEBP" or "HEIC" or "HEIF" or "TIF" or "TIFF" or "AVIF" or "ICO";
     public static bool Supports(DeckItem item) => !item.Folder && (Picture(item.Kind) ||
         item.Kind is "PDF" or "TXT" or "MD" or "MARKDOWN" or "LOG" or "CSV" or "JSON" or "XML" or "YAML" or "YML" or "CS" or "INI" or "PS1" or "JS" or "CSS" or "HTML");
 

@@ -16,17 +16,25 @@ Blue title bars, green LCD digits and adjustable CRT effects are part of the int
 
 **Display language** — Click **日本語 / EN** at the top of the console and choose **English** or **日本語**. Choose **今すぐ再起動** (Restart now) or **次回起動時** (Next launch). Japanese is the initial language. Your choice is saved locally. When a timer, terminal or file operation is active, save the preference for the next launch. File names, feed content, system messages and diagnostic logs keep their original text.
 
-**GCM-90 v0.7.1** maps individual BYTE CITY buildings and DISK RADAR segments to folders. Hover to compare size and rank. Double-click to open a real folder in FILE DECK. From v0.3.0 onward, select **+ updates → CHECK NOW → YES / UPDATE**.
+**GCM-90 v0.8.0** turns files into buildings in BYTE CITY. Pick a large file in the sky index to light up its address, then use Ctrl or Shift to select more files. From v0.3.0 onward, select **+ updates → CHECK NOW → YES / UPDATE**.
 
 Version 0.4.0 introduced Security Radar, local Defender history, optional Autorunsc comparisons, Intel Stream, detachable modules and three rest-clock themes with a 20/5 timer.
 
 ### DISK DECK
 
-![BYTE CITY, DOS COMMANDER and DISK RADAR showing a sample drive](docs/disk-deck.png)
-
 Open **+ disk deck**, **QUICK LAUNCH → DISK DECK** or the **DISK USED** graph in SYSTEM PULSE. These share one window. The launch option is `--disk-deck`. Choose a local folder to scan, or try **EXPLORE DEMO**. `--disk-deck-demo` opens just the sample. From FILE DECK, **DISK DECK** scans the active folder. Drive roots require an explicit choice.
 
-**BYTE CITY** shows six districts per page, largest first. The central tower and inner **DISK RADAR** sector represent the same folder. Surrounding towers and colored outer segments represent its six largest subfolders. Taller buildings hold more data. Both levels use the same square-root scale so smaller folders stay visible.
+In **BYTE CITY**, each building represents one file. The sky index ranks files by size. Buildings, sidewalk numbers, address plates and the file list all select the same entry. Each block holds up to 16 files from one top-level folder, with up to six blocks on screen. Rescanning the same root reserves addresses for surviving paths in memory. Changing roots or closing the window resets the map. Use the wheel to zoom, drag to pan and **1:1** to fit the map.
+
+Double-click to preview an image, play a video using its default application or open a folder in **FILE DECK**. You can also use the default application for images that cannot be decoded. Right-click to locate an item in Explorer, copy or cut. Menu entries depend on Windows and installed handlers. Standard deletion asks for confirmation before sending the item to the Recycle Bin on a fixed drive. Actions affect real files and are disabled for sample data.
+
+**Multiple selection** supports Ctrl-click to toggle, Shift-click for a range and Ctrl+Shift-click to add a range. The list and tree use their own row order. Buildings and plates use address order. The sky index uses size rank. Single-click a folder in the contents list to select it or double-click to open it in FILE DECK. Ctrl+A selects the current folder contents, current address block, visible tree page or visible sky page. Esc clears the selection.
+
+The bottom bar shows a count and total size. Use **LIST** to review every path, including other blocks. Right-click a selected item for common batch actions. Right-clicking outside the selection targets only that item. Use Ctrl+C or Ctrl+X, then Ctrl+V at your destination in Explorer. Delete opens a review with Cancel selected. After moving files externally, choose **RESCAN**. The FILE DECK list also supports Ctrl+C and Ctrl+X.
+
+**RADAR** restores the original folder map with six districts per page, largest first. The central tower and inner **DISK RADAR** sector represent the same folder. Surrounding towers and colored outer segments represent its six largest subfolders. Taller buildings hold more data. Both levels use the same square-root scale so smaller folders stay visible.
+
+![Folder capacity view in v0.7.1 with simulated data](docs/disk-deck.png)
 
 Hover over either map to locate the folder on both maps and see its path, size, rank and share within its parent. A dark outer remainder represents direct files and further subfolders and selects the parent. Empty folders have no arc. The list includes all scanned folders.
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0 - 2026-12-23
+
+- Explore files as buildings in BYTE CITY. Pick a size-ranked entry in the sky index to find its street address. A rescan of the same folder keeps addresses for surviving paths while the window stays open. RADAR still shows folder totals.
+- Double-click an image to preview it, a video to play it in its default app, or a folder to browse it in FILE DECK. Right-click for Explorer and file actions.
+- Select files with Ctrl, Shift and Ctrl+Shift across the map, plates and lists. Review paths, count and combined size before copying, cutting or moving items to the Recycle Bin. Delete opens a confirmation with Cancel selected. Demo and preview modes disable file actions.
+- Copy or cut selections in the FILE DECK file list with Ctrl+C or Ctrl+X, then paste into Explorer.
+
 ## 0.7.1 - 2026-12-18
 
 - Link individual BYTE CITY towers and DISK RADAR sectors to folders and their largest subfolders. Hover for rank and size, click for contents and double-click to browse in FILE DECK.

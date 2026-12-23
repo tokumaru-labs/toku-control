@@ -60,7 +60,7 @@ internal sealed partial class DiskDeckWindow : RetroWindow
         address = Line("", Brushes.White, 14), amount = Line("", Retro.Green, 15),
         pages = Line("", pale), selectedName = Line("", Brushes.White, 15),
         scope = Line("", pale), counts = Line("", pale), empty = Line("", pale);
-    readonly ListBox listing = new()
+    readonly CommanderList listing = new()
     {
         Background = navy, Foreground = Retro.Text, BorderThickness = new Thickness(0),
         HorizontalContentAlignment = HorizontalAlignment.Stretch, FontSize = 13
@@ -77,7 +77,7 @@ internal sealed partial class DiskDeckWindow : RetroWindow
     DiskItem current = null!, area = null!;
     CancellationTokenSource? request;
     int page;
-    bool closed, opening, handlingBin;
+    bool closed, opening, handlingBin, pagingFolders;
     internal Task PendingScan { get; private set; } = Task.CompletedTask;
     internal Task PendingReveal { get; private set; } = Task.CompletedTask;
 
@@ -99,14 +99,17 @@ internal sealed partial class DiskDeckWindow : RetroWindow
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
-        message = T("中央・内周は親、周囲・外周は子  /  ダブルクリックで FILE DECK",
-            "Center & inner ring = folder · Satellites & outer ring = subfolders · Double-click for FILE DECK");
+        message = T("ダブルクリック  画像はプレビュー・動画は既定のアプリ・フォルダーは FILE DECK  /  右クリックで操作",
+            "Double-click for image preview, default player or FILE DECK  /  Right-click for actions");
         Footer.FontSize = 12; Footer.Foreground = pale;
         Footer.TextTrimming = TextTrimming.CharacterEllipsis; Footer.TextWrapping = TextWrapping.NoWrap;
         city = new DiskMap(false, Pick) { Inspect = InspectFolder };
         radar = new DiskMap(true, Pick) { Inspect = InspectFolder };
+        city.Context=radar.Context=RightPick;
+        BuildCity();
         // Selecting a child can resize the radar before the second press.
         PreviewMouseLeftButtonDown += SecondPick;
+        PreviewMouseRightButtonDown += (_,_)=> { rightPress=null; firstItem=null; lastPick=null; };
         effects = Retro.Button("FX", T("街の灯りとレーダーの動きを切り替え","Toggle city beacons and radar sweep"),
             () => { motion = !motion; UpdateMotion(); });
         effects.FontSize = 11;
@@ -151,6 +154,7 @@ internal sealed partial class DiskDeckWindow : RetroWindow
         intro.Margin = new Thickness(14);
         welcome = Retro.Box("DISK DECK   /   LOCAL", intro);
         welcome.HorizontalAlignment = HorizontalAlignment.Center; welcome.VerticalAlignment = VerticalAlignment.Center;
+        SelectionTools();
         var stage = new Grid { Background = navy };
         Layout.Children.Add(stage);
         stage.Children.Add(welcome);
@@ -164,7 +168,12 @@ internal sealed partial class DiskDeckWindow : RetroWindow
             heading.Background = Retro.Brush("#101A43"); heading.Margin = new Thickness(0); heading.Padding = new Thickness(4,7,4,7);
             var panel = new DockPanel { Background = navy };
             var bar = new DockPanel { Background = heading.Background };
-            if (col == 1) { DockPanel.SetDock(effects, Dock.Right); bar.Children.Add(effects); }
+            if (col == 1)
+            {
+                foreach (var tool in new[] {effects,dayNight,switchView})
+                { DockPanel.SetDock(tool,Dock.Right); bar.Children.Add(tool); }
+            }
+            if (col == 2) rightTitle=heading;
             bar.Children.Add(heading);
             var head = new Border { Child = bar, BorderThickness = new Thickness(0,0,0,1), BorderBrush = edge };
             DockPanel.SetDock(head,Dock.Top); panel.Children.Add(head); panel.Children.Add(element);
@@ -202,17 +211,7 @@ internal sealed partial class DiskDeckWindow : RetroWindow
               </DockPanel>
             </DataTemplate>
             """);
-        listing.PreviewMouseLeftButtonUp += (_,e) =>
-        {
-            if (e.OriginalSource is DependencyObject origin &&
-                ItemsControl.ContainerFromElement(listing,origin) is ListBoxItem { Content: DiskItem { Folder:true } item })
-            { e.Handled = true; SelectFolder(item); }
-        };
-        listing.PreviewKeyDown += (_,e) =>
-        {
-            if (e.Key == System.Windows.Input.Key.Enter && listing.SelectedItem is DiskItem { Folder:true } item)
-            { e.Handled = true; SelectFolder(item); }
-        };
+        WireContents();
         commander.Children.Add(listing); PanelAt(0,"DOS COMMANDER",commander);
 
         var center = new DockPanel();
@@ -224,17 +223,21 @@ internal sealed partial class DiskDeckWindow : RetroWindow
         plane.Children.Add(new Viewbox { Child = city });
         empty.Text = T("この階層にサブフォルダーはありません","No subfolders at this level");
         empty.HorizontalAlignment = HorizontalAlignment.Center;
-        plane.Children.Add(empty); center.Children.Add(plane);
+        plane.Children.Add(empty);traditionalCity=plane;
+        var views=new Grid();views.Children.Add(plane);views.Children.Add(cityPanel);center.Children.Add(views);
         PanelAt(1,"BYTE CITY",center);
 
         var right = new DockPanel();
         var labels = Retro.Col(Rule(),selectedName,legend);
         DockPanel.SetDock(labels,Dock.Bottom); right.Children.Add(labels);
         right.Children.Add(new Viewbox { Child = radar, Margin = new Thickness(3) });
-        PanelAt(2,"DISK RADAR",right);
+        traditionalRadar=right;
+        var information=new Grid();information.Children.Add(right);information.Children.Add(platePanel);
+        PanelAt(2,"DISK RADAR",information);
 
         PreviewKeyDown += (_,e) =>
         {
+            if (itemBusy) {e.Handled=true;return;}
             if (e.Key == System.Windows.Input.Key.Back) { GoUp(); e.Handled = true; }
             if (e.Key == System.Windows.Input.Key.Escape && request != null) { request.Cancel(); e.Handled = true; }
         };
@@ -252,8 +255,15 @@ internal sealed partial class DiskDeckWindow : RetroWindow
     void ShowSample()
     {
         request?.Cancel(); request = null;
-        snapshot = DiskSnapshot.Sample(); history.Clear();
-        Navigate(snapshot.Root.Directories[0]);
+        snapshot=streetMode ? ByteCityPlan.Demo() : DiskSnapshot.Sample(); history.Clear();
+        SetPlan(new ByteCityPlan(snapshot));
+        Navigate(streetMode ? snapshot.Root.Directories.First(d=>d.Name=="Documents") : snapshot.Root.Directories[0]);
+    }
+    void SetPlan(ByteCityPlan nextPlan)
+    {
+        selection.Clear(); lastOrder=Order.Contents; rightPress=null;
+        plan=nextPlan;groundPage=-1;chosen=null;district=null;firstItem=null;
+        skyButtons.Clear();plateButtons.Clear();street.ZoomTo(1);
     }
     void Choose(string? start = null)
     {
@@ -273,28 +283,37 @@ internal sealed partial class DiskDeckWindow : RetroWindow
     {
         if (snapshot is not { Demo:false } || request != null || opening || revealInFileDeck == null) return;
         var selected = current;
+        var shot = snapshot;
         opening = true; ShowState();
         try
         {
-            bool valid = await Task.Run(() => DiskSnapshot.CanOpen(selected.FullPath));
-            if (closed || selected != current || request != null) return;
+            bool valid = await Task.Run(() =>
+            {
+                try { return VerifiedItem(shot,selected).Folder; }
+                catch (Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                { return false; }
+            });
+            if (closed || selected != current || request != null || snapshot!=shot) return;
             if (valid && await revealInFileDeck(selected.FullPath)) return;
             if (closed || selected != current || request != null) return;
             Footer.Foreground = Retro.Amber;
-            Footer.Text = T("フォルダーを開けません。場所と FILE DECK の処理状況を確認してください。",
-                "Cannot open folder. Check the location and whether FILE DECK is busy.");
+            Footer.Text = valid ? T("フォルダーを開けません。場所と FILE DECK の処理状況を確認してください。",
+                "Cannot open folder. Check the location and whether FILE DECK is busy.") : DiskTarget.Changed().Message;
             Footer.ToolTip = Footer.Text;
         }
         finally
         {
             opening = false;
             reveal.IsEnabled = request == null && snapshot is { Demo:false };
-            UpdateBinButton();
+            UpdateBinButton();UpdateStrip();
         }
     }
 
     async Task Load(string folder, string? success = null)
     {
+        var previousPlan=plan;
+        string? oldFolder=snapshot is {Demo:false} && snapshot.Root.Name==folder?current.FullPath:null;
+        string? oldFile=oldFolder==null || selection.Count!=1?null:selection.Lead?.FullPath;
         request?.Cancel();
         using var task = request = new CancellationTokenSource();
         ShowState();
@@ -304,12 +323,22 @@ internal sealed partial class DiskDeckWindow : RetroWindow
             var result = await Task.Run(() =>
             {
                 var id = ScanVolume(folder);
-                return DiskSnapshot.Read(folder,task.Token) with { ScanVolumeId = id };
+                var scan=DiskSnapshot.Read(folder,task.Token) with { ScanVolumeId=id };
+                return new ByteCityPlan(scan,previousPlan,task.Token);
             },task.Token);
             task.Token.ThrowIfCancellationRequested();
             if (closed || task != request) return;
-            snapshot = result; history.Clear();
-            Navigate(result.Root);
+            snapshot=result.Source; history.Clear();
+            SetPlan(result);
+            var keep=oldFile==null?null:result.Ranking.FirstOrDefault(f=>f.Item.FullPath==oldFile);
+            DiskItem? restore=snapshot.Root;
+            if (oldFolder!=null && oldFolder!=snapshot.Root.Name)
+            {
+                foreach(var name in Path.GetRelativePath(snapshot.Root.Name,oldFolder).Split(Path.DirectorySeparatorChar))
+                    restore=restore?.Directories.FirstOrDefault(d=>d.Name==name);
+            }
+            Navigate(restore??snapshot.Root);
+            if (keep!=null && keep.Item.Parent==current) SelectLot(keep.Item);
         }
         catch (OperationCanceledException) { error = T("解析を中止しました","Scan cancelled"); }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or ArgumentException or OverflowException or NotSupportedException)
@@ -330,6 +359,7 @@ internal sealed partial class DiskDeckWindow : RetroWindow
 
     void ShowState()
     {
+        UpdateStrip();
         bool busy = request != null;
         bool waiting = snapshot == null && !busy;
         welcome.Visibility = waiting ? Visibility.Visible : Visibility.Collapsed;
@@ -357,7 +387,8 @@ internal sealed partial class DiskDeckWindow : RetroWindow
         Footer.Text = (snapshot.Limited ? T("上限到達・一部のみ  /  ","LIMIT REACHED · PARTIAL  /  ") : "") +
             (snapshot.Skipped > 0 ? T($"除外 {snapshot.Skipped:N0} 件  /  ", $"{snapshot.Skipped:N0} SKIPPED  /  ") : "") +
             (snapshot.Demo ? T("サンプル  /  ","SAMPLE  /  ") : T("リンク・オフラインは除外  /  ","Links and offline entries excluded  /  ")) +
-            (snapshot.Demo ? T("ビル・内周・外周をクリックして中身を表示","Select a tower or ring segment to view its contents") : message);
+            (snapshot.Demo ? CityVisible ? T("空の索引・建物・番地から選択  /  ファイル操作は無効","Pick a rank, building or plate · File operations disabled")
+                : T("ビル・内周・外周をクリックして中身を表示","Select a tower or ring segment to view its contents") : message);
         Footer.ToolTip = Footer.Text;
     }
 
@@ -372,7 +403,15 @@ internal sealed partial class DiskDeckWindow : RetroWindow
     void ChangePage(int delta)
     {
         int target = (page+delta)*PageSize;
-        if (target >= 0 && target < area.Directories.Length) SelectFolder(area.Directories[target]);
+        if (target<0 || target>=area.Directories.Length) return;
+        pagingFolders=lastOrder==Order.Folders && selection.Count>0 &&
+            selection.Items.All(f=>f.Parent==area);
+        try
+        {
+            SelectFolder(area.Directories[target]);
+            if(pagingFolders && CityVisible) { ClearLotFocus(); HighlightLots(); }
+        }
+        finally { pagingFolders=false; }
     }
     void SelectFolder(DiskItem item)
     {
@@ -384,8 +423,9 @@ internal sealed partial class DiskDeckWindow : RetroWindow
     void UpdateMotion()
     {
         bool active = motion && !closed && IsVisible && WindowState != WindowState.Minimized;
-        city.Motion(active);
-        radar.Motion(active);
+        city.Motion(active && !CityVisible);
+        radar.Motion(active && !CityVisible);
+        street.Motion(active && CityVisible);
         effects.Content = motion ? "FX ON" : "FX OFF";
         System.Windows.Automation.AutomationProperties.SetName(effects, effects.Content.ToString()!);
     }
@@ -400,6 +440,7 @@ internal sealed partial class DiskDeckWindow : RetroWindow
     // second press before a different tower can receive it at the same coordinates.
     void SecondPick(object sender, MouseButtonEventArgs e)
     {
+        if (Keyboard.Modifiers!=ModifierKeys.None) { firstItem=null; lastPick=null; return; }
         if (CompleteMapClick(e.ClickCount)) e.Handled = true;
     }
 
@@ -407,7 +448,13 @@ internal sealed partial class DiskDeckWindow : RetroWindow
     {
         // The preview runs before Pick. A first press on water or sky has
         // no Pick handler and must not reuse a previous selection.
-        if (clicks == 1) lastPick = null;
+        if (clicks == 1) {lastPick=null;firstItem=null;}
+        if (clicks==2 && firstItem is { } file)
+        {
+            firstItem=null;
+            if(selection.Count==1 && selection.Contains(file)) RunItem(file,DiskShellMenu.Action.Open);
+            return true;
+        }
         if (clicks != 2 || lastPick == null || lastPick != current) return false;
         lastPick = null;
         if (reveal.IsEnabled) PendingReveal = Reveal();
@@ -434,7 +481,8 @@ internal sealed partial class DiskDeckWindow : RetroWindow
 
     void Navigate(DiskItem item)
     {
-        lastPick = null;
+        firstItem=null;lastPick = null;
+        if(!fromStreet && !pagingFolders) { selection.Clear(); lastOrder=Order.Contents; }
         current = item;
         area = current.Parent ?? current;
         page = Math.Max(0, current.Rank - 1) / PageSize;
@@ -445,7 +493,9 @@ internal sealed partial class DiskDeckWindow : RetroWindow
         path.Text = current.FullPath; path.ToolTip = path.Text;
         path.CaretIndex = path.Text.Length; path.ScrollToEnd();
         counts.Text = T($"中身  /  {item.Children.Count:N0} 件", $"CONTENTS  /  {item.Children.Count:N0}");
-        listing.ItemsSource = item.Children; listing.SelectedIndex = -1;
+        syncing=true;
+        try { listing.ItemsSource = item.Children; listing.SelectedIndex = -1; }
+        finally { syncing=false; }
         if (item.Children.Count > 0) listing.ScrollIntoView(item.Children[0]);
         empty.Visibility = children.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         tree.Children.Clear(); legend.Children.Clear();
@@ -453,7 +503,8 @@ internal sealed partial class DiskDeckWindow : RetroWindow
         Button Entry(DiskItem node, string prefix, Brush color)
         {
             bool active = node == current;
-            var row = Retro.Button(node.Name,node.FullPath,() => SelectFolder(node));
+            var row = Retro.Button(node.Name,node.FullPath,() => FolderGesture(node));
+            AttachActions(row,node);
             row.Margin = new Thickness(3,1,3,1); row.MinHeight = 25; row.Padding = new Thickness(2);
             row.Background = active ? Retro.Cyan : navy;
             row.BorderBrush = active ? Brushes.White : navy;
@@ -462,6 +513,9 @@ internal sealed partial class DiskDeckWindow : RetroWindow
             dock.SetBinding(WidthProperty,new System.Windows.Data.Binding(nameof(ActualWidth))
                 { Source = row, Converter = new InsetWidth() });
             Brush text = active ? navy : color;
+            var check = Line("✓",active?navy:markedBorder,13);
+            check.Margin=new Thickness(1);check.Visibility=Visibility.Collapsed;
+            dock.Children.Add(check);
             var size = Line(node.Size, text);
             size.Margin = new Thickness(3,0,0,0);
             DockPanel.SetDock(size,Dock.Right); dock.Children.Add(size);
@@ -478,8 +532,7 @@ internal sealed partial class DiskDeckWindow : RetroWindow
         city.Draw(children,current,area);
         radar.Draw(children,current,area);
         InspectFolder(null);
-        UpdateMotion();
-        ShowState();
+        RefreshCity();RefreshMarks();
     }
 
     // The shared Retro button centers content instead of stretching it.

@@ -8,7 +8,7 @@
     <AssemblyName>TokuControl</AssemblyName>
     <Product>GCM-90</Product>
     <AssemblyTitle>GCM-90</AssemblyTitle>
-    <Version>0.7.1</Version>
+    <Version>0.8.0</Version>
     <DeckPdfDir>$(MSBuildProjectDirectory)\obj\DeckPdf\$(Configuration)</DeckPdfDir>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\TokuControl.ico</ApplicationIcon>
@@ -30,6 +30,7 @@
     <Content Include="$(DeckPdfDir)\DeckPdf.dll" Link="DeckPdf.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Compile Remove="tests\**\*.cs" />
     <EmbeddedResource Include="SecurityRadarProbe.ps1" />
+    <EmbeddedResource Include="Assets\ByteCity.zip" LogicalName="TokuControl.Assets.ByteCity.zip" />
     <Resource Include="Assets\CrtDisplay.ps" />
     <Resource Include="Assets\NemumaruHacker.png" />
     <Resource Include="Assets\cma-1993-4.jpg" />
