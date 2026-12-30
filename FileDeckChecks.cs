@@ -336,6 +336,7 @@ public sealed partial class ConsoleWindow
             await live.Destination.Navigate(a);
             Check("same folder disables transfer", !copyButton.IsEnabled && !moveButton.IsEnabled);
             await live.Destination.Navigate(b);
+            await CheckDragAndConflicts(live, copyButton, moveButton, root, directory, Check);
             live.SetMode(1);
             Check("hidden destination disables native transfer", !copyButton.IsEnabled && !moveButton.IsEnabled);
             live.Close();
@@ -403,5 +404,128 @@ public sealed partial class ConsoleWindow
         checks["passed"] = passed;
         File.WriteAllText(Path.Combine(directory, "file-deck-checks.json"), JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
         Application.Current.Shutdown(passed ? 0 : 1);
+    }
+
+    async Task CheckDragAndConflicts(FileDeckWindow live, Button copy, Button move, string root, string output, Action<string, bool> check)
+    {
+        string from = Directory.CreateDirectory(Path.Combine(root, "Inbox")).FullName;
+        string to = Directory.CreateDirectory(Path.Combine(root, "Saved")).FullName;
+        string Source(string name) => Path.Combine(from, name);
+        string Target(string name) => Path.Combine(to, name);
+        foreach (string name in new[] { "11_1.txt", "11_2.txt", "11_3.txt" })
+        {
+            File.WriteAllText(Source(name), "source " + name);
+            File.WriteAllText(Target(name), "existing " + name);
+        }
+        var pane = live.Active;
+        await Task.WhenAll(pane.Navigate(from), live.Destination.Navigate(to));
+        live.UpdateLayout();
+        var rows = pane.Rows;
+        Point Row(int index) => ((DataGridRow)rows.ItemContainerGenerator.ContainerFromIndex(index))
+            .TranslatePoint(new Point(95, 10), rows);
+        var blank = new Point(260, rows.ActualHeight - 50);
+        bool below = pane.BeginDrag(blank);
+        pane.ExtendDrag(Row(1));
+        check("drag from blank space selects the last two rows", below &&
+            pane.Selection.Select(i => i.Name).ToHashSet().SetEquals(["11_2.txt", "11_3.txt"]) &&
+            pane.SelectionBand.IsVisible && live.Side.Item == null && copy.IsEnabled && move.IsEnabled);
+        Capture(live, Path.Combine(output, "file-deck-drag.png"));
+        pane.EndDrag();
+        check("release retains selection and action buttons", pane.Selection.Length == 2 &&
+            !pane.SelectionSurface.IsMouseCaptured && !pane.SelectionBand.IsVisible && copy.IsEnabled && move.IsEnabled);
+        pane.BeginDrag(Row(0));
+        pane.ExtendDrag(Row(2));
+        check("row drag selects full range", pane.Selection.Length == 3);
+        pane.ExtendDrag(Row(1));
+        pane.EndDrag();
+        check("drag reversal shrinks the range", pane.Selection.Select(i => i.Name).ToHashSet().SetEquals(["11_1.txt", "11_2.txt"]));
+        var pair = pane.Selection.OrderBy(i => i.Name).ToArray();
+        Exception? dialogError = null;
+        int prompts = 0;
+        ConflictDecision? Resolve(TransferConflict conflict)
+        {
+            prompts++;
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+            {
+                var dialog = live.OwnedWindows.OfType<RetroWindow>().Single(w => w.Key == "conflict");
+                try
+                {
+                    var all = Descendants<CheckBox>(dialog).Single();
+                    var field = Descendants<TextBox>(dialog).Single();
+                    check("editable suggestion keeps extension outside selection", field.Text == "11_1 (2).txt" && field.SelectedText == "11_1 (2)");
+                    all.IsChecked = true;
+                    Capture(dialog, Path.Combine(output, "file-deck-conflict.png"));
+                    Descendants<Button>(dialog).Single(b => b.Content as string == "別名で保存").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+                catch (Exception ex) { dialogError = ex; }
+                finally { if (dialog.IsVisible) dialog.Close(); }
+            });
+            return live.AskConflict(conflict, to, false);
+        }
+        var result = await Task.Run(() => FileDeckIO.Transfer(pair, to, false, c => Dispatcher.Invoke(() => Resolve(c))));
+        if (dialogError != null) throw dialogError;
+        check("save as applies fresh numbers to remaining conflicts", prompts == 1 && result == new TransferResult(2, 0, 2) &&
+            File.ReadAllText(Target("11_1 (2).txt")) == "source 11_1.txt" && File.ReadAllText(Target("11_2 (2).txt")) == "source 11_2.txt" &&
+            File.ReadAllText(Target("11_1.txt")) == "existing 11_1.txt" && pair.All(i => File.Exists(i.Path)));
+
+        DeckItem Item(string name) => FileDeckIO.Read(from, default).Single(i => i.Name == name);
+        File.WriteAllText(Source("free.txt"), "free");
+        var free = Item("free.txt");
+        result = FileDeckIO.Transfer([free, .. pair], to, true, c => c.Number == 1 ? new(c.Suggestion) : null);
+        check("late cancel writes nothing", result == null && File.Exists(free.Path) && !File.Exists(Target("free.txt")) &&
+            !File.Exists(Target("11_1 (3).txt")) && pair.All(i => File.Exists(i.Path)));
+        prompts = 0;
+        result = FileDeckIO.Transfer([free, .. pair], to, true, c => { prompts++; return new(null, true); });
+        check("skip all moves only nonconflicting files", prompts == 1 && result == new TransferResult(1, 2, 0) &&
+            !File.Exists(free.Path) && File.ReadAllText(Target("free.txt")) == "free" && pair.All(i => File.Exists(i.Path)));
+        File.WriteAllText(Source("11_1 (3).txt"), "reserved");
+        result = FileDeckIO.Transfer([pair[0], Item("11_1 (3).txt")], to, false, c => new(c.Suggestion));
+        check("generated names avoid disk and batch collisions", result == new TransferResult(2, 0, 1) &&
+            File.ReadAllText(Target("11_1 (3).txt")) == "reserved" && File.ReadAllText(Target("11_1 (4).txt")) == "source 11_1.txt");
+        prompts = 0;
+        result = FileDeckIO.Transfer(pair, to, true, c => ++prompts switch
+        {
+            1 => new("../bad.txt"), 2 => new("11_3.txt"), 3 when c.Problem != null => new("別名.txt"), _ => new(null)
+        });
+        check("custom move rejects invalid or occupied names then skips next", prompts == 4 &&
+            result == new TransferResult(1, 1, 1) && !File.Exists(pair[0].Path) && File.Exists(pair[1].Path) &&
+            File.ReadAllText(Target("別名.txt")) == "source 11_1.txt" && File.ReadAllText(Target("11_3.txt")) == "existing 11_3.txt");
+        File.WriteAllText(Source("late.txt"), "original");
+        check("target appearing during prompt prevents the batch", RejectedLateTarget());
+        Directory.CreateDirectory(Source("notes.v1"));
+        File.WriteAllText(Source("notes.v1/todo.txt"), "todo");
+        File.WriteAllText(Target("notes.v1"), "keep file");
+        File.WriteAllText(Source(".env"), "test");
+        Directory.CreateDirectory(Target(".env"));
+        result = FileDeckIO.Transfer([Item("notes.v1"), Item(".env")], to, false, c => new(c.Suggestion, true));
+        check("folder and extensionless file conflicts keep both kinds intact", result == new TransferResult(2, 0, 2) &&
+            File.ReadAllText(Target("notes.v1 (2)/todo.txt")) == "todo" && File.ReadAllText(Target("notes.v1")) == "keep file" &&
+            Directory.Exists(Target(".env")) && File.ReadAllText(Target(".env (2)")) == "test");
+
+        for (int n = 0; n < 60; n++) File.WriteAllText(Source($"test-{n:00}.txt"), "scroll");
+        await pane.Reload();
+        pane.Query.Text = "test-";
+        live.UpdateLayout();
+        pane.BeginDrag(Row(1));
+        pane.ExtendDrag(Row(3));
+        rows.ScrollIntoView(rows.Items[49]);
+        live.UpdateLayout();
+        pane.ExtendDrag(Row(49));
+        pane.EndDrag();
+        check("range follows filtered rows across virtualization", pane.Selection.Length == 49 &&
+            pane.Selection.Select(i => i.Name).ToHashSet().SetEquals(Enumerable.Range(1,49).Select(n => $"test-{n:00}.txt")));
+        bool RejectedLateTarget()
+        {
+            try
+            {
+                FileDeckIO.Transfer([pair[1], Item("late.txt")], to, true, c =>
+                {
+                    File.WriteAllText(Target("late.txt"), "new");
+                    return new(c.Suggestion);
+                });
+                return false;
+            }
+            catch (IOException) { return File.Exists(pair[1].Path) && File.ReadAllText(Target("late.txt")) == "new"; }
+        }
     }
 }

@@ -53,6 +53,10 @@ Tab changes the active pane. In four-pane mode click the route (e.g. **A → B**
 Use Ctrl+L for the address, Ctrl+F to filter names in the current folder, Ctrl+R to refresh,
 Ctrl+T/W for tabs and the star to toggle a locally stored favorite. The dropdown lists drives and favorites.
 
+Drag up or down from a row, or up from the empty space below the last row, to select a range. Release the mouse, check the selection count and destination, then click **F5 Copy** or **F6 Move**.
+
+If a name already exists, **Skip** leaves that item in place. **Save as** keeps both items and lets you edit the suggested name, such as `photo (2).png`. Apply your choice to the remaining conflicts to skip them all or automatically number each new name. **Cancel batch** stops the whole operation before any transfers begin.
+
 The right preview pane starts open every time. Select a PDF, image, text or Markdown file in the active pane. Drag the divider to resize the preview or click **PREVIEW** to hide or show it.
 
 - Press Space or F3 in the file list for a larger view. Esc closes it. Use this explicit preview for network shares, online-only files, link targets (including linked parent folders), and PDFs larger than 64 MiB.

@@ -14,6 +14,11 @@ internal sealed record DeckItem(string Path, string Name, bool Folder, long Size
         : Size < 1073741824 ? $"{Size / 1048576d:N1} MB" : $"{Size / 1073741824d:N1} GB";
 }
 
+internal sealed record TransferConflict(DeckItem Item, string Suggestion, int Number, int Count, string? Problem);
+// A null decision cancels the batch. A null name skips just the conflicting item.
+internal sealed record ConflictDecision(string? SaveAs, bool ApplyToAll = false);
+internal sealed record TransferResult(int Completed, int Skipped, int Renamed);
+
 internal static class FileDeckIO
 {
     public static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
@@ -49,9 +54,11 @@ internal static class FileDeckIO
         return Path.Combine(FolderPath(folder), name);
     }
 
+    static bool Taken(string path) => File.Exists(path) || Directory.Exists(path);
+
     static void EnsureFree(string path)
     {
-        if (File.Exists(path) || Directory.Exists(path))
+        if (Taken(path))
             throw new IOException(UiLang.T("同名の項目があります。上書きせず中止しました。\n", "An item with that name already exists. Stopped without overwriting.\n") + path);
     }
 
@@ -130,36 +137,104 @@ internal static class FileDeckIO
         }
     }
 
-    public static void Transfer(DeckItem[] items, string destination, bool move)
+    static string SuggestName(DeckItem item, string folder, HashSet<string> reserved)
+    {
+        string ext = item.Folder ? "" : Path.GetExtension(item.Name);
+        if (ext.Length == item.Name.Length) ext = ""; // .gitignore
+        string stem = item.Name[..(item.Name.Length - ext.Length)];
+        for (int n = 2; ; n++)
+        {
+            string suffix = $" ({n})" + ext;
+            int length = Math.Min(stem.Length, 255 - suffix.Length);
+            if (length > 0 && char.IsHighSurrogate(stem[length - 1])) length--;
+            if (length <= 0) return ""; // Let the user supply a shorter name or skip.
+            string name = stem[..length] + suffix;
+            if (!reserved.Contains(name) && !Taken(Child(folder, name))) return name;
+        }
+    }
+
+    public static TransferResult? Transfer(DeckItem[] items, string destination, bool move,
+        Func<TransferConflict, ConflictDecision?>? resolve = null)
     {
         string folder = FolderPath(destination);
         if (!Directory.Exists(folder)) throw new DirectoryNotFoundException(folder);
         var names = new HashSet<string>(Paths);
+        var conflicts = new HashSet<string>(Paths);
         foreach (var item in items)
         {
             Verify(item);
             if (!names.Add(item.Name)) throw new IOException(UiLang.T("同名の項目が選択されています。", "Multiple selected items have the same name."));
             CheckTarget(item, folder);
-            EnsureFree(Child(folder, item.Name));
+            string target = Child(folder, item.Name);
+            if (resolve == null) EnsureFree(target);
+            else if (Taken(target)) conflicts.Add(item.Name);
             if (move && !Paths.Equals(Path.GetPathRoot(folder), Path.GetPathRoot(item.Path)))
                 throw new IOException(UiLang.T("ドライブをまたぐ移動はエクスプローラーを使用してください。", "Use File Explorer to move items between drives."));
+        }
+
+        // Reserve even later items' original names. Finish all prompts before the first write.
+        var plan = new List<(DeckItem Item, string Target)>();
+        int number = 0, renamed = 0;
+        bool skipRest = false, renameRest = false;
+        foreach (var item in items)
+        {
+            if (!conflicts.Contains(item.Name))
+            {
+                plan.Add((item, Child(folder, item.Name)));
+                continue;
+            }
+            if (skipRest) continue;
+            number++;
+            string? problem = null;
+            while (true)
+            {
+                string suggestion = SuggestName(item, folder, names);
+                var decision = renameRest && suggestion.Length > 0 ? new ConflictDecision(suggestion, true)
+                    : resolve!(new(item, suggestion, number, conflicts.Count, problem));
+                if (decision == null) return null;
+                if (decision.SaveAs is not string name)
+                {
+                    skipRest = decision.ApplyToAll;
+                    break;
+                }
+                try
+                {
+                    string target = Child(folder, name);
+                    if (names.Contains(name) || Taken(target))
+                        throw new IOException(UiLang.T("その名前は使用済みです。別の名前を入力してください。", "That name is in use. Choose another name."));
+                    names.Add(name);
+                    plan.Add((item, target));
+                    renamed++;
+                    renameRest = decision.ApplyToAll;
+                    break;
+                }
+                catch (IOException e) { problem = e.Message; renameRest = false; }
+            }
+        }
+
+        // A destination or source may have changed while a dialog was open.
+        foreach (var (item, to) in plan)
+        {
+            Verify(item);
+            CheckTarget(item, folder);
+            EnsureFree(to);
         }
         int done = 0;
         try
         {
-            foreach (var item in items)
+            foreach (var (item, to) in plan)
             {
-                string to = Child(folder, item.Name);
                 Verify(item);
                 if (move) Move(item, to);
                 else if (item.Folder) CopyFolder(item.Path, to);
                 else File.Copy(item.Path, to, overwrite: false);
                 done++;
             }
+            return new(done, items.Length - done, renamed);
         }
         catch (Exception e)
         {
-            throw new IOException((UiLang.En ? $"{done}/{items.Length} completed. Check for partially processed items too.\n{e.Message}" : $"{done}/{items.Length} 件完了。途中まで処理された項目も確認してください。\n{e.Message}"), e);
+            throw new IOException((UiLang.En ? $"{done}/{plan.Count} completed. Check for partially processed items too.\n{e.Message}" : $"{done}/{plan.Count} 件完了。途中まで処理された項目も確認してください。\n{e.Message}"), e);
         }
     }
 
