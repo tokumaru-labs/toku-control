@@ -429,7 +429,12 @@ public sealed partial class ConsoleWindow
         check("drag from blank space selects the last two rows", below &&
             pane.Selection.Select(i => i.Name).ToHashSet().SetEquals(["11_2.txt", "11_3.txt"]) &&
             pane.SelectionBand.IsVisible && live.Side.Item == null && copy.IsEnabled && move.IsEnabled);
+        // Use synthetic display paths for the public examples. Transfers stay in the test directory.
+        pane.Address.Text = @"C:\Demo\Inbox";
+        live.Destination.Address.Text = @"C:\Demo\Saved";
         Capture(live, Path.Combine(output, "file-deck-drag.png"));
+        pane.Address.Text = from;
+        live.Destination.Address.Text = to;
         pane.EndDrag();
         check("release retains selection and action buttons", pane.Selection.Length == 2 &&
             !pane.SelectionSurface.IsMouseCaptured && !pane.SelectionBand.IsVisible && copy.IsEnabled && move.IsEnabled);
@@ -460,7 +465,7 @@ public sealed partial class ConsoleWindow
                 catch (Exception ex) { dialogError = ex; }
                 finally { if (dialog.IsVisible) dialog.Close(); }
             });
-            return live.AskConflict(conflict, to, false);
+            return live.AskConflict(conflict, @"C:\Demo\Saved", false);
         }
         var result = await Task.Run(() => FileDeckIO.Transfer(pair, to, false, c => Dispatcher.Invoke(() => Resolve(c))));
         if (dialogError != null) throw dialogError;

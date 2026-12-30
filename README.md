@@ -2,9 +2,11 @@
 
 Formerly Toku Control. The internal application ID, settings folder and release launcher name are unchanged for compatibility with existing installations.
 
-**A small Windows control console with a 1990s CRT desktop feel.**
+**A portable Windows utility with a dual-pane file manager, disk visualization and a retro CRT control panel.**
 
-[日本語](README.ja.md) · [Download](https://github.com/tokumaru-labs/toku-control/releases/latest) · [GPL-3.0](LICENSE)
+[日本語](README.ja.md) · [Download for Windows x64](https://github.com/tokumaru-labs/toku-control/releases/latest) · [Product guide](https://tokumaru-labs.github.io/toku-control/) · [GPL-3.0](LICENSE)
+
+**New in GCM-90 v0.9.0** · [Select multiple files by dragging in FILE DECK](#file-deck), then copy or move them between folders. When names match, skip the file or save both copies under different names.
 
 ![GCM-90: main console and three stacked modules](docs/overview.png)
 
@@ -16,7 +18,7 @@ Blue title bars, green LCD digits and adjustable CRT effects are part of the int
 
 **Display language** — Click **日本語 / EN** at the top of the console and choose **English** or **日本語**. Choose **今すぐ再起動** (Restart now) or **次回起動時** (Next launch). Japanese is the initial language. Your choice is saved locally. When a timer, terminal or file operation is active, save the preference for the next launch. File names, feed content, system messages and diagnostic logs keep their original text.
 
-**GCM-90 v0.8.0** turns files into buildings in BYTE CITY. Pick a large file in the sky index to light up its address, then use Ctrl or Shift to select more files. From v0.3.0 onward, select **+ updates → CHECK NOW → YES / UPDATE**.
+**Updating GCM-90** · From v0.3.0 onward, select **+ updates → CHECK NOW → YES / UPDATE**.
 
 Version 0.4.0 introduced Security Radar, local Defender history, optional Autorunsc comparisons, Intel Stream, detachable modules and three rest-clock themes with a 20/5 timer.
 
@@ -55,7 +57,11 @@ Ctrl+T/W for tabs and the star to toggle a locally stored favorite. The dropdown
 
 Drag up or down from a row, or up from the empty space below the last row, to select a range. Release the mouse, check the selection count and destination, then click **F5 Copy** or **F6 Move**.
 
+![Dragging from empty space to select two files in the Windows dual-pane file manager, with sample folders](docs/file-deck-drag.png)
+
 If a name already exists, **Skip** leaves that item in place. **Save as** keeps both items and lets you edit the suggested name, such as `photo (2).png`. Apply your choice to the remaining conflicts to skip them all or automatically number each new name. **Cancel batch** stops the whole operation before any transfers begin.
+
+![FILE DECK offers a numbered filename to keep both copies in a sample folder](docs/file-deck-conflict.png)
 
 The right preview pane starts open every time. Select a PDF, image, text or Markdown file in the active pane. Drag the divider to resize the preview or click **PREVIEW** to hide or show it.
 
