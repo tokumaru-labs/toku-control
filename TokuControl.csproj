@@ -8,7 +8,7 @@
     <AssemblyName>TokuControl</AssemblyName>
     <Product>GCM-90</Product>
     <AssemblyTitle>GCM-90</AssemblyTitle>
-    <Version>0.8.0</Version>
+    <Version>0.9.0</Version>
     <DeckPdfDir>$(MSBuildProjectDirectory)\obj\DeckPdf\$(Configuration)</DeckPdfDir>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\TokuControl.ico</ApplicationIcon>

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 - 2026-12-30
+
+- Drag across FILE DECK rows or upward from the space below the list to select multiple files. Use the bottom buttons or press F5 to copy or F6 to move within a drive.
+- Choose **Skip** or **Save as** for duplicate names. Edit the suggested name or apply automatic numbering to the remaining conflicts. Existing files stay intact and folders are never merged.
+- Review every conflict before the first transfer. Cancel the batch to leave everything in place, or check the completed, renamed and skipped counts in the status bar.
+
 ## 0.8.0 - 2026-12-23
 
 - Explore files as buildings in BYTE CITY. Pick a size-ranked entry in the sky index to find its street address. A rescan of the same folder keeps addresses for surviving paths while the window stays open. RADAR still shows folder totals.

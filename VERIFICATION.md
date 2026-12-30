@@ -21,14 +21,14 @@ The language check starts two preview processes with an isolated profile. It tes
 12. Monitor UI: each checkbox, master switch, persisted selections, pause while inactive, two window widths, actual WPF captures and a real isolated PowerShell command/Unicode/ANSI/Ctrl+C/resize/stop/restart/exit check. Shell testing requires both `--preview --data-dir ... --monitor-check-dir ...` and `--terminal-smoke`; preview alone never starts it.
 13. Globe: incoming/outgoing direction, failed/successful/network/local logon filtering, IPv4-mapped IPv6, private/reserved exclusions, deduplication, unavailable coordinates, XML bounds and native log access. UI checks use visibly marked fictional records. `--globe-self-test --globe-download-check --data-dir <isolated-folder> --result <file>` additionally downloads the official public database and tests offline decoding of a public test address. It never uploads collected addresses.
 
-14. FILE DECK checks in temporary folders cover window reuse, pane layouts, tabs, filtering, previews, favorites, viewer confirmation rules, copy and move guards, and launch restrictions in preview mode. Sending real files to the Recycle Bin and opening external apps are not exercised.
+14. FILE DECK checks in temporary folders cover window reuse, pane layouts, tabs, filtering, previews, favorites, viewer confirmation rules, copy and move guards, and launch restrictions in preview mode. Range tests cover dragging from blank space, reversing direction and selecting across virtualized rows. Transfer tests cover skip, edited and automatically numbered names, mixed batches, late cancellation and destinations created during a prompt. The two public FILE DECK examples show simulated paths. Sending real files to the Recycle Bin and opening external apps are not exercised.
 15. DISK DECK checks cover BYTE CITY addresses, sky rankings, hover and selection, Ctrl and Shift ranges, right-click targeting, batch guards, demo restrictions, synchronized tower and ring targets, motion, local totals, scan limits, cancellation and the handoff to FILE DECK. Recycle Bin checks use a test double for cancellation, volume substitution, changed totals, failure and rescan. The checks do not empty a real Recycle Bin.
 
 The local standard-user test reported Security log access denied. Parsing was verified with event fixtures; this does not claim that actual incoming attacks were observed. The optional live database download and local lookup passed with DB-IP City Lite's December 2026 database.
 
 Sensor parsing is tested against the upstream `/data.json` shape; this is not a claim that every hardware sensor or a physical fan was tested. GPU availability depends on the driver. Captures under `artifacts/` may contain local process/user information and are not published. `docs/monitor-deck.png` contains only simulated data.
 
-For the 0.8.0 release, use the public 0.7.1 user ZIP as the input to
+For the 0.9.0 release, use the public 0.8.0 user ZIP as the input to
 `verify-update.ps1`. Run against the final local candidate feed in an empty
 test directory and check the resulting version, native restart and retained settings.
 

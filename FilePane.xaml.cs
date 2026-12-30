@@ -55,6 +55,7 @@ internal partial class FilePane : UserControl
         GotKeyboardFocus += (_, _) => deck.ActivatePane(this);
         Rows.SizeChanged += (_, _) => Rows.Columns[3].Visibility = Rows.ActualWidth < 410 ? Visibility.Collapsed : Visibility.Visible;
         Rows.SelectionChanged += (_, _) => { UpdateSummary(); deck.Sync(); };
+        EnableDragSelection();
         Rows.MouseDoubleClick += (_, e) =>
         {
             if (e.ChangedButton == MouseButton.Left && e.OriginalSource is DependencyObject d &&
@@ -173,13 +174,14 @@ internal partial class FilePane : UserControl
     {
         if ((forward ? page.Next : page.Back).TryPeek(out var path)) _ = Navigate(path, forward ? 1 : -1);
     }
-    public void Stop() { disposed = true; loading?.Cancel(); }
+    public void Stop() { EndDrag(); disposed = true; loading?.Cancel(); }
     public Task Reload() => Navigate(Folder);
     public Task Navigate(string path, int history = 0) => Pending = LoadFolder(path, history);
 
     async Task LoadFolder(string path, int history)
     {
         if (disposed) return;
+        EndDrag();
         loading?.Cancel();
         using var request = new CancellationTokenSource();
         loading = request;
@@ -222,6 +224,7 @@ internal partial class FilePane : UserControl
     void Filter()
     {
         if (!Ready) return;
+        EndDrag();
         string filter = page.Filter.Trim();
         Rows.ItemsSource = filter.Length == 0 ? entries :
             entries.Where(x => x.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToList();

@@ -124,7 +124,7 @@ internal sealed class FileDeckWindow : RetroWindow
         Grid.SetColumn(Side, 2); body.Children.Add(Side);
         work.Children.Add(body); Layout.Children.Add(work);
         Footer.Text = preview ? UiLang.T("PREVIEW   /   読み取り専用・外部起動なし", "PREVIEW   /   Read only · External apps disabled") :
-            UiLang.T("Tab  ペイン切替    Ctrl+L  パス    Ctrl+F  絞り込み    Ctrl+T / W  タブ    Ctrl+R  更新", "Tab  Switch pane    Ctrl+L  Path    Ctrl+F  Filter    Ctrl+T / W  Tabs    Ctrl+R  Refresh");
+            UiLang.T("ドラッグ  範囲選択    Tab  ペイン切替    Ctrl+L  パス    Ctrl+F  絞り込み    Ctrl+T / W  タブ    Ctrl+R  更新", "Drag  Select range    Tab  Switch pane    Ctrl+L  Path    Ctrl+F  Filter    Ctrl+T / W  Tabs    Ctrl+R  Refresh");
         Footer.Foreground = Retro.Brush("#9CB6D7");
         PreviewKeyDown += OnShortcut;
         Closing += (_, e) => { if (Busy) { e.Cancel = true; Footer.Text = UiLang.T("処理中です。完了までお待ちください。", "Working. Wait for the operation to finish."); } };
@@ -334,6 +334,63 @@ internal sealed class FileDeckWindow : RetroWindow
         return dialog.ShowDialog() == true ? field.Text : null;
     }
 
+    internal ConflictDecision? AskConflict(TransferConflict conflict, string destination, bool move)
+    {
+        string verb = move ? UiLang.T("移動", "Move") : UiLang.T("コピー", "Copy");
+        string title = UiLang.T("同名の項目", "Name conflict");
+        var dialog = new RetroWindow("conflict", $"FILE DECK   /   {verb}   /   {title}   {conflict.Number} / {conflict.Count}", 540, 220)
+            { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, SizeToContent = SizeToContent.Height };
+        var existing = Retro.Label(conflict.Item.Name, Retro.Cyan, 15);
+        existing.TextWrapping = TextWrapping.NoWrap;
+        existing.TextTrimming = TextTrimming.CharacterEllipsis;
+        existing.ToolTip = conflict.Item.Name;
+        var path = Retro.Label(destination, Retro.Text);
+        path.TextWrapping = TextWrapping.NoWrap;
+        path.TextTrimming = TextTrimming.CharacterEllipsis;
+        path.ToolTip = destination;
+        var field = new TextBox
+        {
+            Text = conflict.Suggestion, FontSize = 14, Padding = new Thickness(5), Margin = new Thickness(3),
+            Background = Retro.Panel, Foreground = Retro.Text, CaretBrush = Retro.Cyan, BorderBrush = Retro.Border
+        };
+        string newName = UiLang.T("別名で保存", "Save as");
+        System.Windows.Automation.AutomationProperties.SetName(field, newName);
+        var all = new CheckBox
+        {
+            Content = UiLang.T("残りの重複にも適用する（別名は自動で連番）", "Apply to remaining conflicts (auto-number new names)"),
+            Foreground = Retro.Text, Margin = new Thickness(4, 7, 3, 7),
+            Visibility = conflict.Number < conflict.Count ? Visibility.Visible : Visibility.Hidden
+        };
+        ConflictDecision? decision = null;
+        void Choose(string? name)
+        {
+            decision = new(name, all.IsChecked == true);
+            dialog.DialogResult = true;
+        }
+        var skip = Retro.Button(UiLang.T("スキップ", "Skip"), UiLang.T("この項目を転送しない", "Leave this item in place"), () => Choose(null));
+        var saveAs = Retro.Button(newName, UiLang.T("指定した名前で転送", "Transfer with this name"), () => Choose(field.Text));
+        saveAs.Foreground = Retro.Green;
+        saveAs.IsEnabled = field.Text.Length > 0;
+        field.TextChanged += (_, _) => saveAs.IsEnabled = !string.IsNullOrWhiteSpace(field.Text);
+        var cancel = Retro.Button(UiLang.T("すべてキャンセル", "Cancel batch"), UiLang.T("何も転送せずに戻る", "Return without transferring anything"), () => dialog.DialogResult = false);
+        var buttons = new UniformGrid { Rows = 1, Margin = new Thickness(0, 4, 0, 0) };
+        buttons.Children.Add(skip); buttons.Children.Add(saveAs); buttons.Children.Add(cancel);
+        var message = Retro.Label(conflict.Problem ?? UiLang.T("転送先に同名の項目があります。", "An item with this name already exists at the destination."), Retro.Amber);
+        var body = Retro.Col(message, existing, path, Retro.Label(UiLang.T("新しい名前", "New name")), field, all, buttons);
+        body.Margin = new Thickness(13, 9, 13, 10);
+        dialog.Layout.Children.Add(body);
+        dialog.Footer.Text = UiLang.T("上書きはしません。すべての重複を確認してから転送します。", "No overwriting. Transfer starts after all conflicts are resolved.");
+        dialog.Footer.Foreground = Retro.Brush("#9CB6D7");
+        dialog.Loaded += (_, _) =>
+        {
+            field.Focus();
+            int dot = field.Text.LastIndexOf('.');
+            field.Select(0, !conflict.Item.Folder && dot > 0 ? dot : field.Text.Length);
+        };
+        dialog.ShowDialog();
+        return decision;
+    }
+
     async Task Execute(Command command)
     {
         if (Busy || !actions[command].IsEnabled) return;
@@ -388,6 +445,20 @@ internal sealed class FileDeckWindow : RetroWindow
             changed = true;
             work.IsEnabled = false;
             Footer.Text = "WORKING   /   " + command.ToString().ToUpperInvariant();
+            if (command is Command.Copy or Command.Move)
+            {
+                bool move = command == Command.Move;
+                var result = await Task.Run(() => FileDeckIO.Transfer(selected, to, move,
+                    conflict => Dispatcher.Invoke(() => AskConflict(conflict, to, move))));
+                changed = result is { Completed: > 0 };
+                if (result == null)
+                    Footer.Text = UiLang.T("キャンセル   /   転送していません", "Cancelled   /   Nothing transferred");
+                else
+                    Footer.Text = UiLang.En
+                        ? $"{command}   /   {result.Completed} completed    {result.Renamed} renamed    {result.Skipped} skipped"
+                        : $"{(move ? "移動" : "コピー")}   /   完了 {result.Completed} 件（うち別名 {result.Renamed} 件）    スキップ {result.Skipped} 件";
+                return;
+            }
             if (command == Command.Recycle)
                 FileDeckIO.Recycle(selected, new WindowInteropHelper(this).Handle);
             else
@@ -395,7 +466,6 @@ internal sealed class FileDeckWindow : RetroWindow
                 {
                     if (command == Command.Rename) FileDeckIO.Rename(selected[0], name!);
                     else if (command == Command.Create) FileDeckIO.NewFolder(from, name!);
-                    else FileDeckIO.Transfer(selected, to, command == Command.Move);
                 });
             Footer.Text = (UiLang.En ? $"OK   /   {command.ToString().ToUpperInvariant()}    {(command == Command.Create ? 1 : selected.Length)} item(s)" : $"OK   /   {command.ToString().ToUpperInvariant()}    {(command == Command.Create ? 1 : selected.Length)} 件");
         }
