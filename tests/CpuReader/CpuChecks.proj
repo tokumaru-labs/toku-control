@@ -1,0 +1,25 @@
+<Project DefaultTargets="Test">
+  <UsingTask TaskName="Microsoft.CodeAnalysis.BuildTasks.Csc"
+             AssemblyFile="$(MSBuildToolsPath)\Roslyn\Microsoft.Build.Tasks.CodeAnalysis.dll" />
+  <PropertyGroup>
+    <Root>$(MSBuildThisFileDirectory)..\..</Root>
+    <Out>$(Root)\artifacts\checks-cpu\offline</Out>
+    <Bin>$(Root)\tools\CpuReader\bin\Release\net48</Bin>
+    <Fx>$(MSBuildProgramFiles32)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8</Fx>
+    <Fx Condition="!Exists('$(Fx)\mscorlib.dll')">$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319</Fx>
+  </PropertyGroup>
+  <Target Name="Test">
+    <MakeDir Directories="$(Out)" />
+    <ItemGroup>
+      <Source Include="CpuChecks.cs;$(Root)\tools\CpuReader\*.cs;$(Root)\CpuTemperatureProtocol.cs;$(Root)\tools\ReaderPipe.cs;$(Root)\tests\ReaderPipeChecks.cs" />
+      <Library Include="mscorlib;System;System.Core;System.ServiceProcess;System.IO.Compression" />
+      <Dependency Include="$(Bin)\*.dll" />
+      <Refs Include="@(Library->'$(Fx)\%(Identity).dll');@(Dependency)" />
+    </ItemGroup>
+    <Copy SourceFiles="@(Dependency)" DestinationFolder="$(Out)" />
+    <Csc Sources="@(Source)" TargetType="exe" Platform="x64" Optimize="true" Deterministic="true"
+         NoConfig="true" NoStandardLib="true" LangVersion="latest" CodePage="65001"
+         MainEntryPoint="TokuControl.CpuReader.CpuChecks" References="@(Refs)" OutputAssembly="$(Out)\CpuChecks.exe" />
+    <Exec Command="&quot;$(Out)\CpuChecks.exe&quot; &quot;$(Root)\obj\CpuSetup\Release\GCM90CpuSetup.exe&quot; &quot;$(Bin)&quot;" WorkingDirectory="$(Out)" />
+  </Target>
+</Project>

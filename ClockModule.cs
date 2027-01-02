@@ -37,11 +37,12 @@ public sealed partial class ConsoleWindow
     ProgressBar timerBar = null!;
     int selectedMinutes = 25;
 
-    RetroWindow BuildClockModule()
+    HomeCard BuildClockModule()
     {
-        var window = new RetroWindow("clock", "CLOCK MODULE", 420, 212);
-        var body = new Grid { Margin = new Thickness(5, 2, 5, 2) };
-        body.ColumnDefinitions.Add(new() { Width = new GridLength(142) }); body.ColumnDefinitions.Add(new());
+        var window = new HomeCard("clock", UiLang.T("時計・タイマー  /  CLOCK", "CLOCK / TIMER")) { MinHeight = 234 };
+        var body = new Grid { Margin = new Thickness(5, 4, 5, 3), MaxWidth = 540 };
+        body.ColumnDefinitions.Add(new() { Width = new GridLength(36, GridUnitType.Star), MaxWidth = 142 });
+        body.ColumnDefinitions.Add(new() { Width = new GridLength(64, GridUnitType.Star), MinWidth = 194 });
         room = new Image { Stretch = Stretch.Uniform };
         RenderOptions.SetBitmapScalingMode(room, BitmapScalingMode.NearestNeighbor);
         roomLabel = Retro.Label("", Retro.Cyan, 11); roomLabel.HorizontalAlignment = HorizontalAlignment.Center;
@@ -56,7 +57,7 @@ public sealed partial class ConsoleWindow
             Save();
             RenderRest(window);
         };
-        traceConsole = new TraceConsole(window);
+        traceConsole = new TraceConsole(this);
         traceMotion = Retro.Button("Ⅱ", UiLang.T("端末のタイプ演出を停止", "Pause typing animation"), () =>
         {
             settings.ClockCodeMotion = !settings.ClockCodeMotion;
@@ -75,16 +76,15 @@ public sealed partial class ConsoleWindow
             radarWindow!.ShowSource(source);
         });
         clockRadar = snapshot; snapshot.Bind(radarSession);
-        window.Closed += (_, _) => { snapshot.Bind(null); if (clockRadar == snapshot) clockRadar = null; };
         scene.Children.Add(snapshot);
         mandala = new NightMandala(); scene.Children.Add(mandala);
         art.Children.Add(scene); body.Children.Add(art);
 
         var controls = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(controls, 1); body.Children.Add(controls);
-        clock = new SegmentClock { Height = 44, Margin = new Thickness(2, 0, 2, 0) }; controls.Children.Add(clock);
+        clock = new SegmentClock { Margin = new Thickness(2, 0, 2, 0) }; controls.Children.Add(clock);
         clockDate = Retro.Label("", Retro.Text, 10); clockDate.HorizontalAlignment = HorizontalAlignment.Center; controls.Children.Add(clockDate); controls.Children.Add(traceConsole);
-        minuteWheel = new MinuteWheel { Value = selectedMinutes };
+        minuteWheel = new MinuteWheel { Value = selectedMinutes, Width = 62 };
         minuteWheel.ValueChanged += (_, _) => selectedMinutes = (int)minuteWheel.Value;
         startRest = Retro.Button("START", UiLang.T("選んだ分数で無音タイマーを開始", "Start a silent timer for the selected duration"), () =>
         {
@@ -93,10 +93,15 @@ public sealed partial class ConsoleWindow
             RenderRest(window);
         });
         resetRest = Retro.Button("RESET", UiLang.T("タイマーを中断して待機に戻る", "Cancel and reset the timer"), () => { cancelledCommand = rest.Running && rest.Remaining > TimeSpan.Zero ? (rest.Focusing ? "focus.cancel" : "rest.cancel") : null; rest.Reset(); RenderRest(window); });
-        var pin = Retro.Button("PIN", UiLang.T("時計の最前面固定を切り替える", "Toggle always on top"), () => { window.Topmost = !window.Topmost; SavePositions(); });
+        foreach (var button in new[] { startRest, resetRest })
+        {
+            button.Margin = new Thickness(2);
+            button.Padding = new Thickness(4, 2, 4, 2);
+            button.FontSize = 11;
+        }
         var actions = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         remaining = Retro.Label("", Retro.Green, 12); actions.Children.Add(remaining);
-        actions.Children.Add(Retro.Row(startRest, resetRest, pin));
+        actions.Children.Add(Retro.Row(startRest, resetRest));
         var row = Retro.Row(minuteWheel, actions); row.HorizontalAlignment = HorizontalAlignment.Center; controls.Children.Add(row);
         timerBar = new ProgressBar { Minimum = 0, Maximum = 1, Height = 5, Foreground = Retro.Green, Background = Retro.Panel, Margin = new Thickness(4, 2, 4, 1) };
         AutomationProperties.SetName(timerBar, UiLang.T("休憩の進捗", "Break progress")); controls.Children.Add(timerBar);
@@ -109,6 +114,7 @@ public sealed partial class ConsoleWindow
         detailToggle.MinHeight = 18; detailToggle.Padding = new Thickness(6, 0, 6, 0);
         detailToggle.Margin = new Thickness(0, 0, 2, 0);
         var footerBox = (Border)window.Footer.Parent;
+        window.Footer.SetBinding(ToolTipProperty, new System.Windows.Data.Binding("Text") { Source = window.Footer });
         footerBox.Child = null;
         var footerRow = new DockPanel(); DockPanel.SetDock(detailToggle, Dock.Right);
         footerRow.Children.Add(detailToggle);
@@ -121,7 +127,7 @@ public sealed partial class ConsoleWindow
         RenderRest(window);
         return window;
     }
-    void RenderRest(RetroWindow window)
+    void RenderRest(HomeCard window)
     {
         var growth = rest.Growth;
         room.Source = HackerScenes.Value[growth.Scene];
@@ -131,6 +137,8 @@ public sealed partial class ConsoleWindow
         clockRadar!.Visibility = settings.ClockTrace ? Visibility.Visible : Visibility.Collapsed;
         roomLabel.Text = settings.ClockMandala ? (UiLang.En ? $"{growth.Days}d · {rest.TodayRounds} today" : $"{growth.Days}日 · 本日{rest.TodayRounds}周") : settings.ClockTrace ? (UiLang.En ? $"STAGE {growth.Scene + 1}/4 · {growth.Days}d" : $"STAGE {growth.Scene + 1}/4 · {growth.Days}日") : $"{growth.SceneName} · DAY {growth.Days:000}";
         AutomationProperties.SetName(room, UiLang.T("ねむまる・ハッカー版 / ", "Nemumaru / Hacker Room / ") + roomLabel.Text);
+        // TRACE uses the space below the digits for the two-line terminal instead of the date.
+        clock!.Height = settings.ClockTrace ? 36 : 44;
         clockDate!.Visibility = settings.ClockTrace ? Visibility.Collapsed : Visibility.Visible;
         int seconds = (int)Math.Ceiling(rest.Remaining.TotalSeconds);
         string command = rest.Focusing ? "focus.start 20m" : rest.Running ? $"rest.start {rest.Minutes}m" :

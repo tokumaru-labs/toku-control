@@ -212,6 +212,7 @@ public sealed class Settings
     public string Language { get; set; } = "ja";
     public List<string> FileFavorites { get; set; } = [];
     public MonitorOptions Monitors { get; set; } = new();
+    public HomeLayout Home { get; set; } = new();
     public bool CheckUpdatesOnStartup { get; set; } = true;
     public bool ClockMandala { get; set; }
     public bool ClockCodeMotion { get; set; } = true;
@@ -228,6 +229,8 @@ public sealed class Settings
     {
         if (Language is not ("ja" or "en")) Language = "ja";
         Monitors ??= new();
+        Home ??= new();
+        Home.Normalize();
         FileFavorites = (FileFavorites ?? []).Where(p => !string.IsNullOrWhiteSpace(p) && Path.IsPathFullyQualified(p))
             .Distinct(StringComparer.OrdinalIgnoreCase).Take(32).ToList();
         double Clean(double value, double min, double max, double fallback) => double.IsFinite(value) ? Math.Clamp(value, min, max) : fallback;

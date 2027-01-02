@@ -20,7 +20,7 @@ internal sealed class TraceConsole : Border
     {
         this.owner = owner;
         Background = Retro.Panel; BorderBrush = Retro.Border; BorderThickness = new Thickness(1);
-        Padding = new Thickness(5, 1, 2, 1); Margin = new Thickness(3, 0, 3, 1);
+        Padding = new Thickness(5, 1, 2, 1); Margin = new Thickness(3, 8, 3, 4);
         var lines = new StackPanel(); lines.Children.Add(prompt); lines.Children.Add(result); Child = lines;
         foreach (var line in new[] { prompt, result })
         {

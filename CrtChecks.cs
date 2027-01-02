@@ -23,7 +23,7 @@ public sealed partial class ConsoleWindow
         {
             if (!preview) throw new InvalidOperationException("CRT checks require --preview and a separate --data-dir.");
             await Task.Delay(350);
-            ShowModule("crt");
+            SelectSection("crt");
             var probe = new RetroWindow("crt-probe", "CRT EFFECT CHECK", 390, 210);
             var sample = Retro.Col(
                 Retro.Label("GCM-90", Retro.Green, 22),
@@ -40,12 +40,11 @@ public sealed partial class ConsoleWindow
             source.Freeze();
             probe.Layout.Children.Clear();
             probe.Layout.Children.Add(new Image { Source = source, Stretch = Stretch.None });
-            modules.Add("crt-probe", probe);
             probe.Show();
 
             string[] names = ["SCANLINE", "BLOOM", "RGB EDGE", "NOISE", "VIGNETTE"];
-            Slider SliderFor(string name) => Descendants<Slider>(modules["crt"]).Single(s => AutomationProperties.GetName(s) == name);
-            void ClickCrt(string name) => Descendants<Button>(modules["crt"]).Single(b => (AutomationProperties.GetAutomationId(b) == name || AutomationProperties.GetName(b) == name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Slider SliderFor(string name) => Descendants<Slider>(panels["crt"]).Single(s => AutomationProperties.GetName(s) == name);
+            void ClickCrt(string name) => Descendants<Button>(panels["crt"]).Single(b => (AutomationProperties.GetAutomationId(b) == name || AutomationProperties.GetName(b) == name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             void Zero()
             {
                 settings.Crt = true;
@@ -56,6 +55,8 @@ public sealed partial class ConsoleWindow
             {
                 await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                 await Task.Delay(80);
+                probe.Apply(settings);
+                if ((Layout.Effect != null) != (probe.Layout.Effect != null)) throw new InvalidOperationException("Home and CRT probe disagree");
                 probe.UpdateLayout();
                 var visual = (FrameworkElement)probe.Content;
                 var bmp = new RenderTargetBitmap((int)visual.ActualWidth, (int)visual.ActualHeight, 96, 96, PixelFormats.Pbgra32);
@@ -92,7 +93,8 @@ public sealed partial class ConsoleWindow
             checks["dragPersistsSettings"] = Math.Abs(store.Load().Bloom - .35) < .001;
             ClickCrt("RESTORE");
             await Render("default");
-            Capture(modules["crt"], Path.Combine(directory, "settings-window.png"));
+            probe.Close();
+            Capture(panels["crt"], Path.Combine(directory, "settings-window.png"));
             checks["passed"] = checks.Values.OfType<bool>().All(v => v);
             File.WriteAllText(Path.Combine(directory, "crt-checks.json"), JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
             Application.Current.Shutdown(checks["passed"] is true ? 0 : 1);

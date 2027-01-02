@@ -17,7 +17,12 @@ internal sealed partial class DiskDeckWindow
         public int Queries, Deletions;
         public string? Target;
         public bool Fail;
-        public string VolumeId(string drive) => Contents.VolumeId ?? "demo-disk";
+        public Action? OnVolumeCheck;
+        public string VolumeId(string drive)
+        {
+            OnVolumeCheck?.Invoke();
+            return Contents.VolumeId ?? "demo-disk";
+        }
         public BinInfo Query(string drive)
         {
             Queries++;
@@ -117,6 +122,69 @@ internal sealed partial class DiskDeckWindow
         assert("already empty", bin.Deletions == 1 && Footer.Foreground == Retro.Green && emptyBin.IsEnabled);
     }
 
+    async Task CheckLargeScan(string directory, Action<string,bool> assert)
+    {
+        var root=Directory.CreateDirectory(Path.Combine(directory,"scale-"+Guid.NewGuid().ToString("N"))).FullName;
+        string last=Directory.CreateDirectory(Path.Combine(root,"last")).FullName;
+        // Inject only directory records. The actual scanner must consume the
+        // entire stream, without creating 150,000 files in the test folder.
+        const int count=150_001;
+        const long large=713_069_480_132;
+        IEnumerable<DiskSnapshot.Entry> Entries(string folder)
+        {
+            if(folder==last) { yield return new("large.bin",FileAttributes.Normal,large); yield break; }
+            if(folder!=root) throw new InvalidOperationException("Unexpected traversal");
+            for(int i=1;i<=count;i++) yield return new($"file-{i}.bin",FileAttributes.Normal,i);
+            yield return new("last",FileAttributes.Directory);
+            yield return new("offline",FileAttributes.Offline,large);
+            yield return new("link",FileAttributes.Directory | FileAttributes.ReparsePoint);
+            yield return new("unavailable",FileAttributes.Directory);
+        }
+        var full=await Task.Run(()=>DiskSnapshot.Scan(root,CancellationToken.None,null,Entries));
+        long expected=large+(long)count*(count+1)/2;
+        assert("logical totals include the folder after 150,000 files",full.Root.Files==count+1 &&
+            full.Root.Bytes==expected && full.Root.Directories[0].Bytes==large &&
+            full.Root.Directories[0].FullPath==last && full.Skipped==3 && full.Unreadable==1);
+        var shot=full with { Volume=new DriveUsage("D:", 6_000_000_000_000, 3_000_000_000_000) };
+        var cityPlan=await Task.Run(()=>new ByteCityPlan(shot));
+        assert("city budget keeps the globally largest files",cityPlan.Ranking.Length==ByteCityPlan.LotLimit &&
+            cityPlan.Ranking[0].Item.Bytes==large && cityPlan.Ranking[^1].Item.Bytes==count-ByteCityPlan.LotLimit+2);
+        streetMode=true;
+        snapshot=shot; SetPlan(cityPlan); Navigate(shot.Root); UpdateLayout();
+        assert("Windows usage and logical totals have distinct denominators",usage.IsVisible &&
+            driveUse.Text.Contains($"{50:0.00}%") && driveUse.Text.Contains("3 TB / 6 TB") &&
+            logical.Text.Contains(DiskItem.FormatBytes(expected)) && logical.Text.Contains((count+1).ToString("N0")) &&
+            logical.ActualWidth>150 && driveUse.ActualWidth>150 &&
+            skyCount.Text.Contains(ByteCityPlan.LotLimit.ToString("N0")));
+        // The unreadable directory also has a row, sorted below every file.
+        var small=shot.Root.Children.Single(f=>!f.Folder && f.Name=="file-1.bin");
+        ChooseItem(small,Order.Contents,ModifierKeys.None,false);
+        assert("commander retains files beyond the city index without stale address",listing.Items.Count==count+2 &&
+            listing.SelectedItem==small && !cityPlan.Files.ContainsKey(small) && chosen==null &&
+            activeFile.Text==small.Name && selection.Lead==small && selection.Bytes==1);
+        UseStreet(false);
+        assert("development includes files outside the 8192-lot street index",
+            city.Development.Homes==125 && city.Development.Commerce==46);
+        foreach(var scene in new[]{CityScene.River,CityScene.Harbor,CityScene.Night})
+        {
+            landscape.SelectedIndex=(int)scene; UpdateLayout();
+            ConsoleWindow.Capture(city,Path.Combine(directory,"dense-"+scene.ToString().ToLowerInvariant()+".png"));
+        }
+        landscape.SelectedIndex=(int)CityScene.River;
+        var center=radar.Children.OfType<TextBlock>().Single();
+        assert("radar root covers the scan",center.Text==$"{100:0.0}%");
+        var arc=radar.Children.OfType<DiskMap.Glyph>().Single();
+        InspectFolder(arc.Item);
+        assert("radar uses full logical denominator",center.Text==$"{98.4:0.0}%" && arc.Item.Bytes==large);
+        InspectFolder(null);
+        // Exercise real directory enumeration beyond the former depth limit.
+        string deep=Directory.CreateDirectory(Path.Combine(last,string.Join('\\',Enumerable.Repeat("d",52)))).FullName;
+        File.WriteAllBytes(Path.Combine(deep,"deep.bin"),[1,2,3]);
+        var nested=DiskSnapshot.Read(root,CancellationToken.None);
+        assert("scan descends beyond 48 levels",nested.Root.Bytes==3 && nested.Root.Files==1 && nested.Skipped==0 &&
+            new ByteCityPlan(nested).Ranking.Single().Item.FullPath==Path.Combine(deep,"deep.bin"));
+    }
+
     internal async Task Check(string directory)
     {
         var results = new Dictionary<string,object>();
@@ -147,6 +215,8 @@ internal sealed partial class DiskDeckWindow
         {
             Directory.CreateDirectory(directory);
             await Task.Delay(120);
+            CheckCityTypes(Assert);
+            CheckScannedVenues(directory,Assert);
             Assert("street sample", CityVisible && plan?.Ranking.Length==96 && plan.Districts.Length==6 &&
                 snapshot?.Root.Bytes==400_000_000_000L && chosen?.Address=="B-09");
             var video=plan!.Ranking.Single(f=>f.Address=="F-12");
@@ -168,6 +238,29 @@ internal sealed partial class DiskDeckWindow
             ConsoleWindow.Capture(this,Path.Combine(directory,"byte-city.png"));
             dayNight.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert("night keeps the address",street.Night && chosen==game && plateButtons.ContainsKey(game));
+            Assert("kart track is selected across the night plates and details", plateButtons[game].BorderBrush == goldStreet &&
+                game.Venue==UiLang.T("カート場","Kart track") && activeVenue.Text.Contains(game.Venue) &&
+                model.Source == sprites.LotIcon(game,true));
+            Assert("file shops correspond to park and multiple amusement venues",
+                plan.Ranking.Where(l=>l.Kind=="game").Select(l=>l.Venue).Distinct().Count()==4 &&
+                plan.Ranking.Single(l=>l.Address=="D-08").Venue==UiLang.T("遊園地","Amusement park"));
+            street.ZoomTo(3); UpdateLayout();
+            ConsoleWindow.Capture(this,Path.Combine(directory,"amusement.png"));
+            street.ZoomTo(1);
+            ConsoleWindow.Capture(this,Path.Combine(directory,"street-night.png"));
+            facades.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert("file towers still selectable",!sprites.UseLandmarks && chosen==game && plateButtons.ContainsKey(game));
+            facades.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            showGuide.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); UpdateLayout();
+            Assert("building key covers only plates",guide.IsVisible && guideCells.Count==12 &&
+                !platePanel.IsVisible && street.IsVisible && guideCells[game.Item.Building].BorderBrush == goldStreet);
+            PeekLot(video);
+            Assert("hover explains movie without changing game",guideCells[video.Item.Building].BorderBrush == goldStreet &&
+                scope.Text.Contains(video.Venue) && chosen == game);
+            PeekLot(null);
+            showGuide.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); UpdateLayout();
+            Assert("building key restores chosen file",platePanel.IsVisible && chosen==game &&
+                sprites.UseLandmarks && selection.Lead==game.Item && listing.SelectedItem==game.Item);
             dayNight.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var adjacent=plan.Ranking.Single(f=>f.Address=="D-08");
             ChooseItem(game.Item,Order.Address,ModifierKeys.None);
@@ -220,7 +313,17 @@ internal sealed partial class DiskDeckWindow
             probe.FocusLot(front);
             Assert("address label owns clicks",probe.At(new Point(63,224))==front &&
                 probe.At(new Point(front.PlateX,front.PlateY))==front);
-            UseStreet(false); ShowSample(); UpdateLayout();
+            ShowDistrictSample(); UpdateLayout();
+            Assert("folder demo opens games and preserves the full file city",
+                !CityVisible && current.Name=="Games" && current.Building.Code=="game" && plan.Ranking.Length==96);
+            ConsoleWindow.Capture(this,Path.Combine(directory,"city-start.png"));
+            CheckNeighborhoods(directory,Assert);
+            await CheckCityGrowth(directory,Assert);
+            await CheckTransport(directory,Assert);
+            ShowSample(); UpdateLayout();
+            CheckDistrictViews(directory,Assert);
+            landscape.SelectedIndex=(int)CityScene.Towers; UpdateLayout();
+            Assert("classic towers keep their own labels",!mapSigns.IsVisible);
             ConsoleWindow.Capture(this, Path.Combine(directory,"disk-deck.png"));
             Assert("initial demo", Synced(@"D:\Games","RPG") && amount.Text == "144 GB");
             var towers = city.Children.OfType<DiskMap.Glyph>().ToArray();
@@ -258,6 +361,7 @@ internal sealed partial class DiskDeckWindow
             ToggleFx();
             Assert("motion toggle stops both maps", !city.Moving && !radar.Moving && !sweep.IsVisible);
             if (initialMotion) ToggleFx();
+            landscape.SelectedIndex=(int)CityScene.River; UpdateLayout();
             ClickMap(city,"RPG");
             Assert("satellite tower opens subfolder", Synced(@"D:\Games\RPG","RPG.bin") && amount.Text == "82 GB");
             GoBack();
@@ -278,7 +382,15 @@ internal sealed partial class DiskDeckWindow
             Width = MinWidth; Height = MinHeight; UpdateLayout();
             ClickMap(city,"Projects");
             Assert("minimum size", Synced(@"D:\Projects","Source") && listing.ActualHeight > 30);
+            Assert("compact map keeps both growth controls and signs accessible",
+                compactMap && replayGrowth.IsVisible && replayGrowth.ActualWidth>=21 && growthMode.ActualWidth>=25 &&
+                mapSigns.IsVisible && scope.ActualWidth>90 && landscape.ActualWidth>=70);
             ConsoleWindow.Capture(this,Path.Combine(directory,"disk-small.png"));
+            showGuide.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); UpdateLayout();
+            Assert("minimum key and map stay usable",guide.IsVisible && guideCells.Count==12 &&
+                guideCells.Values.All(cell=>cell.ActualWidth>=72 && cell.ActualHeight>=45) && landscape.IsVisible);
+            ConsoleWindow.Capture(this,Path.Combine(directory,"small-guide.png"));
+            showGuide.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); UpdateLayout();
             string root = Directory.CreateDirectory(Path.Combine(Path.GetFullPath(directory),"map-"+Guid.NewGuid().ToString("N"))).FullName;
             string left = Directory.CreateDirectory(Path.Combine(root,"A","same")).FullName;
             string right = Directory.CreateDirectory(Path.Combine(root,"B","same")).FullName;
@@ -372,8 +484,9 @@ internal sealed partial class DiskDeckWindow
                 await normal.PendingReveal;
                 Assert("tower handoff uses correct duplicate", destination == left && handoffs == 3);
                 await normal.CheckDriveTools(bin, directory, root, Assert);
+                await normal.CheckLiveOrdering(bin,directory,Assert);
             }
-            finally { normal.Close(); }
+            finally { if (!normal.closed) normal.Close(); }
             await Load(root);
             Assert("preview cannot empty bin", recycleBin == null && !emptyBin.IsVisible && !emptyBin.IsEnabled);
             Assert("real folder totals",snapshot?.Root.Bytes==2304 && snapshot.Root.Files==2 && next.IsEnabled);
@@ -391,8 +504,8 @@ internal sealed partial class DiskDeckWindow
             Assert("beyond six",path.Text==Path.Combine(root,"empty-4") && listing.Items.Count==0 && previous.IsEnabled);
             Assert("rank across pages and empty folder",current.Rank == 7 && selectedName.Text.StartsWith("#07") &&
                 !radar.Moving && city.Children.OfType<DiskMap.Glyph>().Single().Item == current);
-            var limited = DiskSnapshot.Read(root,CancellationToken.None,2);
-            Assert("bounded scan", limited.Limited);
+            Assert("volume is queried separately for a folder",snapshot?.Volume is { } v && v.Used+v.Free==v.Total &&
+                v.Drive==root[..2] && v.Total==new DriveInfo(Path.GetPathRoot(root)!).TotalSize);
             var cts = new CancellationTokenSource(); cts.Cancel();
             try { DiskSnapshot.Read(root,cts.Token); Assert("cancel",false); }
             catch (OperationCanceledException) { Assert("cancel",true); }
@@ -401,6 +514,10 @@ internal sealed partial class DiskDeckWindow
             Assert("failed load preserves previous snapshot",path.Text==before && Footer.Foreground==Retro.Amber);
             var stale = Load(root); ShowSample(); await stale;
             Assert("stale result ignored",Synced(@"D:\Games","RPG"));
+            await CheckLargeScan(directory,Assert);
+            await CheckGrowthRescan(directory,Assert);
+            CheckIncrementalScan(directory,Assert);
+            await CheckCityLive(directory,Assert);
         }
         catch(Exception ex) { results["exception"]=ex.ToString(); results["completed"]=false; }
         bool pass = results.Values.OfType<bool>().All(x=>x);

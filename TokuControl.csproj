@@ -8,7 +8,10 @@
     <AssemblyName>TokuControl</AssemblyName>
     <Product>GCM-90</Product>
     <AssemblyTitle>GCM-90</AssemblyTitle>
-    <Version>0.9.0</Version>
+    <Version>0.10.0</Version>
+    <CpuSetupDir>$(MSBuildProjectDirectory)\obj\CpuSetup\$(Configuration)</CpuSetupDir>
+    <CpuReaderBin>$(MSBuildProjectDirectory)\tools\CpuReader\bin\$(Configuration)\net48</CpuReaderBin>
+    <GlobeReaderDir>$(MSBuildProjectDirectory)\obj\GlobeReader\$(Configuration)</GlobeReaderDir>
     <DeckPdfDir>$(MSBuildProjectDirectory)\obj\DeckPdf\$(Configuration)</DeckPdfDir>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\TokuControl.ico</ApplicationIcon>
@@ -28,11 +31,22 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="$(DeckPdfDir)\DeckPdf.dll" Link="DeckPdf.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Compile Remove="tests\**\*.cs" />
+    <Compile Remove="tests\**\*.cs;artifacts\**\*.cs;tools\GlobeReader\**\*.cs;tools\CpuReader\**\*.cs;tools\CpuSetup\**\*.cs" />
+    <Compile Remove="tools\ReaderPipe.cs" />
+    <Content Remove="tools\CpuReader\**\*;tools\CpuSetup\**\*" />
+    <None Remove="tools\CpuReader\bin\**\*;tools\CpuReader\obj\**\*" />
+    <EmbeddedResource Include="$(CpuSetupDir)\setup.sha256" LogicalName="GCM90CpuSetup.sha256" />
+    <Content Include="$(CpuSetupDir)\GCM90CpuSetup.exe" Link="GCM90CpuSetup.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="runtime-license\CPU-READER-*" CopyToPublishDirectory="PreserveNewest" />
+    <CpuBuildInput Include="tools\CpuReader\*.cs;tools\CpuReader\*.csproj;tools\CpuReader\packages.lock.json;tools\CpuSetup\*.cs;CpuTemperatureProtocol.cs;tools\ReaderPipe.cs" />
+    <EmbeddedResource Include="$(GlobeReaderDir)\reader.sha256" LogicalName="GCM90GlobeReader.sha256" />
+    <ReaderSource Include="tools\GlobeReader\*.cs;GlobeAudit.cs;tools\ReaderPipe.cs" />
+    <Content Include="$(GlobeReaderDir)\GCM90GlobeReader.exe" Link="GCM90GlobeReader.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="SecurityRadarProbe.ps1" />
     <EmbeddedResource Include="Assets\ByteCity.zip" LogicalName="TokuControl.Assets.ByteCity.zip" />
     <Resource Include="Assets\CrtDisplay.ps" />
     <Resource Include="Assets\NemumaruHacker.png" />
+    <Resource Include="Assets\City\*.png" Exclude="Assets\City\River.png;Assets\City\Harbor.png;Assets\City\Night.png" />
     <Resource Include="Assets\cma-1993-4.jpg" />
     <Content Include="runtime-license\LICENSE.txt" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="runtime-license\ThirdPartyNotices.txt" Link="ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -49,6 +63,58 @@
     <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="VirtualTerminal.WPF" Version="1.12.0" />
   </ItemGroup>
+  <!-- Independent x64 helper. Uses the Windows .NET Framework runtime and no
+       application DLLs, app settings or user-writable service dependencies. -->
+  <Target Name="BuildGlobeReader" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'"
+          Inputs="@(ReaderSource);$(MSBuildProjectFullPath)" Outputs="$(GlobeReaderDir)\GCM90GlobeReader.exe">
+    <PropertyGroup>
+      <ReaderFramework>$(MSBuildProgramFiles32)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8</ReaderFramework>
+      <ReaderFramework Condition="!Exists('$(ReaderFramework)\mscorlib.dll')">$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319</ReaderFramework>
+    </PropertyGroup>
+    <ItemGroup>
+      <ReaderLibrary Include="mscorlib;System;System.Core;System.Xml;System.Xml.Linq;System.ServiceProcess" />
+    </ItemGroup>
+    <MakeDir Directories="$(GlobeReaderDir)" />
+    <Csc Sources="@(ReaderSource)" TargetType="winexe" Platform="x64" Optimize="true" Deterministic="true"
+         NoConfig="true" NoStandardLib="true" LangVersion="latest" Nullable="annotations" CodePage="65001"
+         References="@(ReaderLibrary->'$(ReaderFramework)\%(Identity).dll')"
+         OutputAssembly="$(GlobeReaderDir)\GCM90GlobeReader.exe" />
+  </Target>
+  <Target Name="IdentifyGlobeReader" DependsOnTargets="BuildGlobeReader" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <GetFileHash Files="$(GlobeReaderDir)\GCM90GlobeReader.exe" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ReaderHash" />
+    </GetFileHash>
+    <WriteLinesToFile File="$(GlobeReaderDir)\reader.sha256" Lines="$(ReaderHash)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+  <!-- Isolated .NET Framework installer. Only the fixed reader payload is
+       embedded. The installer itself references no external assemblies. -->
+  <Target Name="BuildCpuSetup" BeforeTargets="PrepareForBuild" DependsOnTargets="BuildGlobeReader"
+          Condition="'$(DesignTimeBuild)' != 'true'" Inputs="@(CpuBuildInput);$(MSBuildProjectFullPath)"
+          Outputs="$(CpuSetupDir)\GCM90CpuSetup.exe">
+    <MakeDir Directories="$(CpuSetupDir)" />
+    <Exec Command="dotnet build tools\CpuReader\CpuReader.csproj -c $(Configuration) -p:RestoreLockedMode=true -v:q" />
+    <PropertyGroup>
+      <CpuFramework>$(MSBuildProgramFiles32)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8</CpuFramework>
+      <CpuFramework Condition="!Exists('$(CpuFramework)\mscorlib.dll')">$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319</CpuFramework>
+    </PropertyGroup>
+    <ItemGroup>
+      <SetupReference Include="mscorlib;System;System.Core" />
+      <CpuFiles Include="GCM90CpuReader.exe;GCM90CpuReader.exe.config;BlackSharp.Core.dll;BlackSharp.Driver.dll;BlackSharp.Hardware.Abstractions.dll;BlackSharp.Hardware.CPU.dll;BlackSharp.Hardware.Chipset.dll;BlackSharp.Hardware.Localization.dll;System.Buffers.dll;System.Memory.dll;System.Numerics.Vectors.dll;System.Runtime.CompilerServices.Unsafe.dll"/>
+      <CpuResources Include="@(CpuFiles->'$(CpuReaderBin)\%(Identity)')">
+        <LogicalName>payload.%(Filename)%(Extension)</LogicalName>
+      </CpuResources>
+    </ItemGroup>
+    <Csc Sources="tools\CpuSetup\CpuSetup.cs;CpuTemperatureProtocol.cs" TargetType="winexe" Platform="x64"
+         Optimize="true" Deterministic="true" NoConfig="true" NoStandardLib="true" LangVersion="latest" CodePage="65001"
+         Resources="@(CpuResources)" References="@(SetupReference->'$(CpuFramework)\%(Identity).dll')"
+         OutputAssembly="$(CpuSetupDir)\GCM90CpuSetup.exe" />
+  </Target>
+  <Target Name="IdentifyCpuSetup" DependsOnTargets="BuildCpuSetup" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <GetFileHash Files="$(CpuSetupDir)\GCM90CpuSetup.exe" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="CpuSetupHash" />
+    </GetFileHash>
+    <WriteLinesToFile File="$(CpuSetupDir)\setup.sha256" Lines="$(CpuSetupHash)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
   <Target Name="BuildDeckPdf" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'"
           Inputs="DeckPdf.cpp;tools\Build-DeckPdf.cmd" Outputs="$(DeckPdfDir)\DeckPdf.dll">
     <Exec Command="&quot;$(MSBuildProjectDirectory)\tools\Build-DeckPdf.cmd&quot; &quot;$(DeckPdfDir)&quot;" />

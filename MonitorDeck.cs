@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
+using CpuInstall = TokuControl.LocalReaderTransport.Installation;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -15,10 +17,11 @@ internal sealed class MonitorDeck : StackPanel, IAsyncDisposable
     readonly MonitorSampler sampler = new();
     readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromSeconds(2) };
     readonly DispatcherTimer motion = new() { Interval = TimeSpan.FromMilliseconds(80) };
-    readonly WrapPanel cards = new();
-    readonly Dictionary<string, Border> panels = new();
+    readonly Dictionary<string, HomeCard> panels = new();
     readonly Dictionary<string, CheckBox> switches = new();
-    readonly StackPanel body = new();
+    internal IReadOnlyDictionary<string, HomeCard> Cards => panels;
+    internal event Action? OptionsChanged;
+    internal bool Selected(string key) => options.Enabled && choices.First(c => c.Key == key).Get();
     readonly MonitorChart networkChart = new(), gpuChart = new() { Percent = true };
     readonly SecurityGlobe globe;
     readonly AmbientMonitor pipes = new(false);
@@ -29,6 +32,9 @@ internal sealed class MonitorDeck : StackPanel, IAsyncDisposable
     readonly TextBlock gpuDetail = Retro.Label("", Retro.Dim, 10);
     readonly TextBlock processDetail = Retro.Label(UiLang.T("CPU / PC全体に対する割合", "CPU / Share of total capacity"), Retro.Dim, 9);
     readonly TextBlock sensorStatus = Retro.Label("", Retro.Amber, 10);
+    readonly Button cpuSetup, cpuUpdate;
+    readonly TextBlock sensorNote = Retro.Label("", Retro.Dim, 9);
+    bool cpuChanging;
     readonly StackPanel processRows = new(), sensorRows = new();
     readonly MonitorTerminal terminal;
     readonly (string Key, string Label, Func<bool> Get, Action<bool> Set)[] choices;
@@ -45,12 +51,13 @@ internal sealed class MonitorDeck : StackPanel, IAsyncDisposable
     internal IReadOnlyDictionary<string, CheckBox> Switches => switches;
     internal MonitorTerminal Terminal => terminal;
     internal SecurityGlobe Globe => globe;
+    internal void FocusSensors() => panels["sensors"].BringIntoView();
     internal bool PanelVisible(string key) => panels[key].Visibility == Visibility.Visible;
 
     public MonitorDeck(Settings settings, bool preview, Action save, string directory)
     {
         options = settings.Monitors; this.preview = preview; this.save = save;
-        globe = new(settings, directory, preview);
+        globe = new(settings, directory, preview, save);
         terminal = new(preview);
         choices = [
             ("network", UiLang.T("通信", "Network"), () => options.Network, x => options.Network = x),
@@ -62,33 +69,44 @@ internal sealed class MonitorDeck : StackPanel, IAsyncDisposable
             ("pipes", UiLang.T("配線", "Pipes"), () => options.Pipes, x => options.Pipes = x)
         ];
         var toolbar = new WrapPanel { Margin = new Thickness(0, 2, 0, 2) };
-        master = Switch(UiLang.T("下段を表示", "Show deck"), options.Enabled); toolbar.Children.Add(master); switches.Add("enabled", master);
+        master = Switch(UiLang.T("モニター表示", "Show deck"), options.Enabled); toolbar.Children.Add(master); switches.Add("enabled", master);
         master.Click += async (_, _) => await ChangeAsync(null, master);
         foreach (var choice in choices)
         {
             var checkbox = Switch(choice.Label, choice.Get()); toolbar.Children.Add(checkbox); switches.Add(choice.Key, checkbox);
             checkbox.Click += async (_, _) => await ChangeAsync(choice.Key, checkbox);
         }
-        Children.Add(Retro.Box(preview ? UiLang.T("MONITOR DECK / DEMO / ON・OFF", "MONITOR DECK / DEMO / ON/OFF") : UiLang.T("MONITOR DECK / ON・OFF", "MONITOR DECK / ON/OFF"), toolbar));
+        Children.Add(toolbar);
         Add("network", UiLang.T("NETWORK / TX・RX", "NETWORK / TX · RX"), Retro.Col(networkValue, networkChart, networkDetail,
             Retro.Label(UiLang.T("受信 ■ GREEN   送信 ■ CYAN\n直近120秒 / アクティブなNICの合計", "RX ■ GREEN   TX ■ CYAN\nLast 120 s / All active adapters"), Retro.Dim, 10)));
         var sort = new ComboBox { ItemsSource = new[] { UiLang.T("CPU順", "By CPU"), UiLang.T("RAM順", "By RAM") }, SelectedIndex = options.SortByMemory ? 1 : 0, Width = 85, Height = 24, Margin = new Thickness(3) };
         sort.SelectionChanged += (_, _) => { options.SortByMemory = sort.SelectedIndex == 1; save(); RenderProcesses(); };
         Add("processes", "PROCESSES / TOP 5", Retro.Col(Retro.Row(sort, Retro.Label("CPU %    RAM MiB", Retro.Cyan, 10)), processRows, processDetail));
         Add("gpu", UiLang.T("GPU / ENGINE・MEMORY", "GPU / ENGINE · MEMORY"), Retro.Col(gpuValue, gpuChart, gpuMemory, gpuDetail));
-        var sensorHelp = Retro.Button(UiLang.T("接続方法", "Setup"), UiLang.T("LibreHardwareMonitorのローカル連携について", "Connect to LibreHardwareMonitor locally"), () => MessageBox.Show(Window.GetWindow(this),
-            UiLang.T("LibreHardwareMonitorの Options → Remote Web Server で、IPを127.0.0.1、ポートを8085に設定して Run をONにしてください。\n\nローカル接続から温度・ファン回転数・電力を読み取ります。\n対応するセンサーだけ表示します。GCM-90はドライバーの導入やファンの操作を行いません。", "In LibreHardwareMonitor, open Options → Remote Web Server. Set IP to 127.0.0.1 and port to 8085, then turn on Run.\n\nGCM-90 reads supported temperature, fan speed and power sensors locally. It does not install drivers or control fans."),
-            "SENSORS / LOCAL CONNECTION", MessageBoxButton.OK, MessageBoxImage.Information));
-        Add("sensors", UiLang.T("SENSORS / TEMP・FAN・POWER", "SENSORS / TEMP · FAN · POWER"), Retro.Col(Retro.Row(sensorHelp, sensorStatus),
-            new ScrollViewer { Content = sensorRows, Height = 130, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-            Retro.Label("LibreHardwareMonitor / 127.0.0.1:8085", Retro.Dim, 9)));
+        var sensorHelp = Retro.Button(UiLang.T("取得元", "Sources"), UiLang.T("表示できるセンサーについて", "About available sensors"), () => MessageBox.Show(Window.GetWindow(this),
+            UiLang.T("GPU温度・ファン・電力とCPU平均電力は、Windowsと既存のドライバーから対応項目を取得します。CPU電力の初回表示は約6秒後です。\n\nCPU温度は「CPU温度を有効化」で初回だけ管理者の許可を求めます。別アプリは不要です。専用の読み取りサービスと同梱の署名済みHAWKドライバーを計測時に使います。非対応の機種や他社アプリがHAWKを登録済みの場合は温度が出ないことがあります。\n\nCPU温度はAMDのTctl/TdieまたはIntelのPackageです。複数CPUなら最高値を表示します。既存のPC内のLibreHardwareMonitorからの値はLHMと表示します。ファンは制御しません。",
+                "Supported GPU metrics and average CPU package power come from Windows and the display driver. Allow about six seconds for the first CPU power reading.\n\nEnable CPU temp requires a one-time administrator confirmation for an on-demand service. It uses the bundled signed HAWK driver while measuring. No separate app is needed. Some devices are unsupported. An existing HAWK service may prevent readings.\n\nCPU temperature is AMD Tctl/Tdie or Intel Package, using the highest value on multiple CPUs. LHM identifies existing local LibreHardwareMonitor data. No fan controls."),
+            "SENSORS / LOCAL PC", MessageBoxButton.OK, MessageBoxImage.Information));
+        cpuSetup = Retro.Button("", "", () => _ = ChangeCpuAsync());
+        cpuUpdate = Retro.Button(UiLang.T("温度計を更新", "Update reader"),
+            UiLang.T("再計測できない問題を修正します。更新時に管理者の許可を求めます。",
+                "Fix missing CPU temperature after idle. Requires administrator approval for the update."),
+            () => _ = ChangeCpuAsync(update: true));
+        sensorStatus.Text = UiLang.T("計測中…", "Sampling…");
+        sensorStatus.FontSize = 9;
+        sensorNote.TextTrimming = TextTrimming.CharacterEllipsis;
+        sensorNote.TextWrapping = TextWrapping.NoWrap;
+        UpdateCpuLabel();
+        var controls = new DockPanel();
+        DockPanel.SetDock(cpuSetup, Dock.Left); DockPanel.SetDock(sensorHelp, Dock.Left);
+        DockPanel.SetDock(cpuUpdate, Dock.Left);
+        controls.Children.Add(cpuUpdate); controls.Children.Add(cpuSetup); controls.Children.Add(sensorHelp); controls.Children.Add(sensorStatus);
+        Add("sensors", UiLang.T("SENSORS / 温度・ファン・電力", "SENSORS / TEMP · FAN · POWER"), Retro.Col(controls,
+            new ScrollViewer { Content = sensorRows, Height = 126, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, sensorNote));
         pipes.Height = 158; globe.ClipToBounds = pipes.ClipToBounds = true;
-        Add("globe", "GLOBE / INBOUND EVENTS", globe);
+        Add("globe", "GLOBE / NETWORK", globe);
         Add("pipes", "PIPES / CIRCUIT", Retro.Col(pipes, Retro.Label("AMBIENT / PROCEDURAL CIRCUIT", Retro.Dim, 10)));
-        body.Children.Add(cards);
-        panels.Add("terminal", Retro.Box("TERMINAL / POWERSHELL", terminal)); body.Children.Add(panels["terminal"]);
-        Children.Add(body);
-        SizeChanged += (_, _) => ResizeCards();
+        panels.Add("terminal", new HomeCard("terminal", "TERMINAL / POWERSHELL", terminal));
         IsVisibleChanged += (_, _) => UpdateActivity();
         Loaded += (_, _) => UpdateActivity();
         Unloaded += (_, _) => UpdateActivity();
@@ -100,6 +118,67 @@ internal sealed class MonitorDeck : StackPanel, IAsyncDisposable
         };
         ApplyOptions();
     }
+    void UpdateCpuLabel(SensorResult? result = null)
+    {
+        var state = preview ? CpuInstall.Missing : CpuTemperatureClient.Inspect();
+        bool ready = state == CpuInstall.Ready;
+        cpuUpdate.Visibility = ready && CpuTemperatureClient.NeedsIdleFix() ? Visibility.Visible : Visibility.Collapsed;
+        cpuUpdate.IsEnabled = !cpuChanging;
+        string label = preview ? UiLang.T("CPU温度 / デモ", "CPU temp / Demo")
+            : cpuChanging ? UiLang.T("設定中…", "Working…")
+            : ready ? UiLang.T("CPU温度の解除", "Remove CPU temp")
+            : UiLang.T("CPU温度を有効化", "Enable CPU temp");
+        cpuSetup.Content = label;
+        AutomationProperties.SetName(cpuSetup, label);
+        cpuSetup.IsEnabled = !cpuChanging && !preview && state is CpuInstall.Missing or CpuInstall.Ready;
+        cpuSetup.ToolTip = ready ? UiLang.T("専用の読み取りサービスを削除します", "Remove the CPU reader service")
+            : UiLang.T("初回のみ管理者の許可を求めます。別アプリは不要です", "One-time admin approval. No separate app required.");
+        sensorNote.Text = state switch
+        {
+            CpuInstall.OtherUser => UiLang.T("CPU温度は別のユーザー用に設定済み", "CPU reader belongs to another account"),
+            CpuInstall.Unknown => UiLang.T("CPU温度の設定状態を確認できません", "Cannot check CPU reader setup"),
+            _ => result?.CpuNote ?? UiLang.T("約6秒ごとに更新  /  対応項目のみ", "~6 s interval  /  Supported readings")
+        };
+        sensorNote.Foreground = result?.CpuNote != null ? Retro.Amber : Retro.Dim;
+        sensorNote.ToolTip = sensorNote.Text;
+    }
+
+    async Task ChangeCpuAsync(bool update = false)
+    {
+        if (disposed || cpuChanging || preview || !Running || !options.Sensors) return;
+        var state = CpuTemperatureClient.Inspect();
+        if (state != CpuInstall.Ready && state != CpuInstall.Missing) return;
+        if (update && !CpuTemperatureClient.NeedsIdleFix()) return;
+        bool remove = !update && state == CpuInstall.Ready;
+        cpuChanging = true;
+        generation++; pending?.Cancel();
+        sensorRows.Children.Clear();
+        sensorStatus.Text = "";
+        UpdateCpuLabel();
+        try
+        {
+            await refresh;
+            if (disposed) return;
+            sampler.ResetSensors();
+            int code = await CpuTemperatureClient.SetupAsync(remove, update);
+            if (disposed) return;
+            if (code != 0 && code != 5)
+            {
+                var message = code switch
+                {
+                    4 => UiLang.T("既存の登録または設置ファイルと競合しました。別の設定は上書きしません。", "Conflicting service or files. Existing installations are preserved."),
+                    6 => UiLang.T("設定用ファイルを確認できません。ZIPを新しいフォルダーにすべて展開してください。", "Cannot verify setup. Extract the full ZIP to a new folder."),
+                    _ => UiLang.T("CPU温度の設定を完了できませんでした。", "CPU temperature setup did not complete.")
+                };
+                MessageBox.Show(Window.GetWindow(this), message, "SENSORS / CPU", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+        finally
+        {
+            cpuChanging = false;
+            if (!disposed) { UpdateCpuLabel(); UpdateActivity(); }
+        }
+    }
     static CheckBox Switch(string label, bool value) => new()
     {
         Content = label, IsChecked = value, Foreground = Retro.Text, VerticalContentAlignment = VerticalAlignment.Center,
@@ -107,14 +186,7 @@ internal sealed class MonitorDeck : StackPanel, IAsyncDisposable
     };
     void Add(string key, string title, UIElement content)
     {
-        var panel = Retro.Box(title, content); panel.Height = 225;
-        panels.Add(key, panel); cards.Children.Add(panel);
-    }
-    void ResizeCards()
-    {
-        double width = Math.Max(0, ActualWidth);
-        int columns = width >= 760 ? 3 : width >= 490 ? 2 : 1;
-        foreach (Border panel in cards.Children) panel.Width = Math.Max(230, Math.Floor(width / columns) - 8);
+        panels.Add(key, new HomeCard(key, title, content) { MinHeight = 225 });
     }
     async Task ChangeAsync(string? key, CheckBox checkbox)
     {
@@ -138,13 +210,9 @@ internal sealed class MonitorDeck : StackPanel, IAsyncDisposable
     internal void ApplyOptions()
     {
         master.IsChecked = options.Enabled;
-        foreach (var choice in choices)
-        {
-            switches[choice.Key].IsChecked = choice.Get();
-            panels[choice.Key].Visibility = choice.Get() ? Visibility.Visible : Visibility.Collapsed;
-        }
-        body.Visibility = options.Enabled ? Visibility.Visible : Visibility.Collapsed;
-        ResizeCards(); UpdateActivity();
+        foreach (var choice in choices) switches[choice.Key].IsChecked = choice.Get();
+        OptionsChanged?.Invoke();
+        UpdateActivity();
     }
     public void SetActive(bool value) { active = value; UpdateActivity(); }
     bool Running => active && IsLoaded && IsVisible && options.Enabled && !disposed;
@@ -155,13 +223,18 @@ internal sealed class MonitorDeck : StackPanel, IAsyncDisposable
         bool running = Running;
         terminal.SetActive(running && options.Terminal);
         globe.SetActive(running && options.Globe);
+        if (!preview && (!running || !options.Sensors))
+        {
+            sensorRows.Children.Clear();
+            sensorStatus.Text = UiLang.T("計測中…", "Sampling…");
+        }
         if (running && (options.Network || options.Processes || options.Gpu || options.Sensors)) poll.Start(); else poll.Stop();
         if (running && (options.Globe || options.Pipes)) motion.Start(); else motion.Stop();
         RequestRefresh();
     }
     void RequestRefresh()
     {
-        if (disposed || busy) return;
+        if (disposed || busy || cpuChanging) return;
         refresh = RefreshAsync();
     }
     async Task RefreshAsync()
@@ -204,11 +277,31 @@ internal sealed class MonitorDeck : StackPanel, IAsyncDisposable
         }
         if (options.Sensors && snapshot.Sensors is { } sensors)
         {
-            sensorStatus.Text = sensors.Status;
+            UpdateCpuLabel(sensors);
+            sensorStatus.Text = preview ? "DEMO" : sensors.Status;
+            sensorStatus.Foreground = sensors.Values.Count == 0 ? Retro.Amber : Retro.Green;
             sensorRows.Children.Clear();
             foreach (var reading in sensors.Values)
-                sensorRows.Children.Add(Retro.Label($"{reading.Kind} {reading.Value}  {reading.Name}", reading.Kind == "TEMP" ? Retro.Amber : Retro.Cyan, 10));
-            if (sensors.Values.Count == 0) sensorRows.Children.Add(Retro.Label(UiLang.T("「接続方法」から連携を設定できます。\n温度・ファン・電力は対応機種のみ表示。", "Select Setup to connect.\nSensor data depends on hardware."), Retro.Dim, 11));
+            {
+                var row = new Grid { Height = 20, ToolTip = $"{reading.Name}  /  {reading.Kind}  {reading.Value}" };
+                row.ColumnDefinitions.Add(new());
+                row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+                var name = Retro.Label(reading.Name, Retro.Text, 10);
+                var value = Retro.Label(reading.Value, reading.Kind switch { "TEMP" => Retro.Amber, "POWER" => Retro.Green, _ => Retro.Cyan }, 12);
+                foreach (var text in new[] { name, value })
+                {
+                    text.TextWrapping = TextWrapping.NoWrap;
+                    text.TextTrimming = TextTrimming.CharacterEllipsis;
+                }
+                name.Margin = value.Margin = new Thickness(3, 1, 3, 1);
+                value.MaxWidth = 95;
+                Grid.SetColumn(value, 1);
+                row.Children.Add(name); row.Children.Add(value);
+                sensorRows.Children.Add(row);
+            }
+            if (sensors.Values.Count == 0)
+                sensorRows.Children.Add(Retro.Label(UiLang.T("現在、読み取れるセンサーがありません。\n対応する値が届くと自動で表示します。",
+                    "No readings yet. Supported sensors will appear automatically."), Retro.Dim, 11));
         }
     }
     void RenderProcesses()
@@ -252,7 +345,8 @@ internal sealed class MonitorDeck : StackPanel, IAsyncDisposable
         return new(new(800000 + 400000 * wave, 190000 + 130000 * Math.Cos(demoTick * .24), 1, true),
             [new(120, "browser", 11.8, 982 * 1048576L), new(240, "editor", 4.3, 420 * 1048576L), new(360, "TokuControl", 1.2, 96 * 1048576L), new(480, "explorer", .6, 88 * 1048576L), new(600, "audiodg", .2, 24 * 1048576L)],
             new(28 + 16 * wave, 640 * 1048576d, 128 * 1048576d, "DEMO / BUSIEST ENGINE"),
-            new([new("CPU / Package", "52 °C", "TEMP"), new("GPU / Core", "46 °C", "TEMP"), new("Mainboard / Fan", "820 RPM", "FAN"), new("CPU / Package", "24 W", "POWER")], "DEMO / SIMULATED SENSORS"));
+            CpuTemperatureClient.WithReading(new(GpuSensorSource.Format("AMD", default, new(46, 58, 820, 34, null))
+                .Concat(CpuPackagePower.Packages([("RAPL_Package0_PKG", 24200)])).ToArray(), "DEMO / SIMULATED SENSORS"), 52500));
     }
     public async ValueTask DisposeAsync()
     {

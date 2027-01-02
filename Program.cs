@@ -27,6 +27,8 @@ public static class Program
         if (args.Contains("--globe-self-test")) return GlobeChecks.Run(args);
         bool preview = args.Contains("--preview");
         string? Option(string name) { var i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+        var moduleCheck = Option("--module-check-dir");
+        if (moduleCheck != null && (!preview || string.IsNullOrWhiteSpace(Option("--data-dir")))) return 2;
         var languageCheck = Option("--language-check-dir");
         if (languageCheck != null && (!preview || string.IsNullOrWhiteSpace(Option("--data-dir")))) return 2;
         var crtCheck = Option("--crt-check-dir");
@@ -59,6 +61,8 @@ public static class Program
         if (diskCheck != null || args.Contains("--disk-deck-demo"))
         {
             var disk = new DiskDeckWindow(profile, preview || args.Contains("--disk-deck-demo"));
+            if (args.Contains("--disk-deck-demo") && args.Contains("--districts") && diskCheck == null)
+                disk.ShowDistrictSample();
             if (diskCheck != null) disk.Loaded += async (_, _) => await disk.Check(diskCheck);
             return app.Run(disk);
         }
@@ -72,7 +76,6 @@ public static class Program
         if (monitorCheck != null) main.Loaded += async (_, _) => await main.CheckMonitors(monitorCheck, args.Contains("--terminal-smoke"));
         var qa = Option("--capture-dir");
         if (qa != null) main.Loaded += async (_, _) => await main.CaptureChecks(qa);
-        var moduleCheck = Option("--module-check-dir");
         if (moduleCheck != null) main.Loaded += async (_, _) => await main.ModuleChecks(moduleCheck);
         if (crtCheck != null) main.Loaded += async (_, _) => await main.CrtChecks(crtCheck);
         if (layoutCheck != null) main.Loaded += async (_, _) => await main.LayoutChecks(layoutCheck);
@@ -81,6 +84,8 @@ public static class Program
         if (radarCheck != null) main.Loaded += async (_, _) => await main.CaptureRadarChecks(radarCheck);
         if (intelCheck != null) main.Loaded += async (_, _) => await main.CaptureIntelChecks(intelCheck, args.Contains("--intel-live-check-dir"));
         else if (args.Contains("--open-intel")) main.Loaded += (_, _) => main.OpenIntel();
+        else if (args.Contains("--open-globe")) main.Loaded += (_, _) => main.OpenGlobe();
+        else if (args.Contains("--open-sensors")) main.Loaded += (_, _) => main.OpenSensors();
         int result = app.Run(main);
         if (main.Relaunch && result == 0)
         {
@@ -113,10 +118,7 @@ public sealed partial class ConsoleWindow : RetroWindow
     PlaybackOutput[] outputs = [];
     readonly SystemProbe system = new();
     readonly RingLog logs = new();
-    readonly Dictionary<string, RetroWindow> modules = new();
-    readonly List<(string Key, string Label, Button Button)> moduleButtons = [];
-    WindowGroupDrag? groupDrag;
-    readonly Dictionary<string, Border> panels = new();
+    readonly Dictionary<string, HomeCard> panels = new();
     readonly Dictionary<string, Button> nav = new();
     readonly List<Button> audioButtons = new();
     readonly DispatcherTimer slowTimer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -137,10 +139,11 @@ public sealed partial class ConsoleWindow : RetroWindow
     readonly TextBlock cpuValue = Retro.Label("N/A", Retro.Cyan, 11), ramValue = Retro.Label("N/A", Retro.Cyan, 11), diskValue = Retro.Label("N/A", Retro.Amber, 11);
     readonly HistoryGraph cpuGraph = new(), ramGraph = new() { Color = Retro.Cyan }, diskGraph = new() { Color = Retro.Amber };
     readonly LedMeter volumeLed = new() { Vertical = true, Width = 26, Height = 83 };
-    readonly LedMeter leftPeak = new() { Width = 346, Height = 14 }, rightPeak = new() { Width = 346, Height = 14 };
+    readonly LedMeter leftPeak = new() { Height = 10, VerticalAlignment = VerticalAlignment.Center }, rightPeak = new() { Height = 10, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock peakStatus = Retro.Label("PEAK / PRE-FADER", Retro.Dim, 10);
     readonly TextBlock leftPeakLabel = Retro.Label("L", Retro.Cyan);
-    StackPanel? rightPeakRow;
+    DockPanel? rightPeakRow;
+    Border crtPreview = null!;
     readonly Slider volumeSlider = new() { Width = 49, Height = 98, Style = (Style)Application.Current.Resources["VolumeStyle"] };
     readonly TextBox logView = new() { IsReadOnly = true, Background = Retro.Background, Foreground = Retro.Green, BorderThickness = new Thickness(0), FontSize = 11, TextWrapping = TextWrapping.NoWrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(5) };
     readonly ComboBox driveSelect = new() { MinWidth = 205, Height = 26, Margin = new Thickness(3), Foreground = Retro.Text };
@@ -159,7 +162,7 @@ public sealed partial class ConsoleWindow : RetroWindow
     public long PeakSamples { get; private set; }
     public long SystemSamples { get; private set; }
 
-    public ConsoleWindow(SettingsStore store, Settings profile, bool preview, bool enableUpdates = true, TimeProvider? timerTime = null) : base("main", "GCM-90 v" + GithubUpdates.AppVersion + " -- LOCAL SYSTEM CONSOLE --", 1080, 740, true)
+    public ConsoleWindow(SettingsStore store, Settings profile, bool preview, bool enableUpdates = true, TimeProvider? timerTime = null) : base("main", "GCM-90 v" + GithubUpdates.AppVersion + " -- LOCAL SYSTEM CONSOLE --", 1320, 860, true)
     {
         this.store = store; this.preview = preview; settings = profile;
         Retro.UseConsoleScrollBars(this);
@@ -170,6 +173,7 @@ public sealed partial class ConsoleWindow : RetroWindow
         outputSwitcher = new(routes);
         audio = preview ? new PreviewAudio((PreviewOutputRoutes)routes) : new CoreAudio();
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        var console = Layout;
         var headerGrid = new Grid { Margin = new Thickness(9, 5, 9, 6) };
         headerGrid.ColumnDefinitions.Add(new ColumnDefinition()); headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(188) });
@@ -180,72 +184,56 @@ public sealed partial class ConsoleWindow : RetroWindow
             line.TextTrimming = TextTrimming.CharacterEllipsis;
         }
         headerGrid.Children.Add(head);
-        var help = Retro.Row(LanguageButton(), QuickGuideWindow.Entry(this, QuickGuideWindow.Topic.Radar),
+        var help = Retro.Row(BuildHomeActions(), LanguageButton(), QuickGuideWindow.Entry(this, QuickGuideWindow.Topic.Home),
             Retro.Button(UiLang.T("このアプリについて", "About"), UiLang.T("開発元と公式サイトを表示", "Developer and official site"), () => AboutWindow.Open(this, preview)));
         Grid.SetColumn(help, 1); headerGrid.Children.Add(help);
         Grid.SetColumn(topTime, 2); headerGrid.Children.Add(topTime);
-        DockPanel.SetDock(headerGrid, Dock.Top); Layout.Children.Add(headerGrid);
+        DockPanel.SetDock(headerGrid, Dock.Top); console.Children.Add(headerGrid);
         if (preview)
         {
             var notice = Retro.Label(UiLang.T("プレビュー  /  音量とモニターは模擬データ", "PREVIEW / SIMULATED AUDIO & MONITORS"), Retro.Amber, 12);
-            DockPanel.SetDock(notice, Dock.Top); Layout.Children.Add(notice);
+            DockPanel.SetDock(notice, Dock.Top); console.Children.Add(notice);
         }
-        var logPanel = BuildLog(); DockPanel.SetDock(logPanel, Dock.Bottom); Layout.Children.Add(logPanel);
+        DockPanel.SetDock(homeOptions, Dock.Top); console.Children.Add(homeOptions);
+        var logPanel = BuildLog(); DockPanel.SetDock(logPanel, Dock.Bottom); console.Children.Add(logPanel);
         var middle = new Grid { Margin = new Thickness(5, 0, 5, 2) };
         middle.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(157) }); middle.ColumnDefinitions.Add(new ColumnDefinition());
         middle.Children.Add(BuildNavigation());
-        board.ColumnDefinitions.Add(new ColumnDefinition()); board.ColumnDefinitions.Add(new ColumnDefinition()); board.ColumnDefinitions.Add(new ColumnDefinition());
-        board.RowDefinitions.Add(new RowDefinition { Height = new GridLength(242) }); board.RowDefinitions.Add(new RowDefinition { Height = new GridLength(203) });
-        board.MinWidth = 810;
-        board.Width = 810;
-        AddPanel("devices", UiLang.T("ドライブ操作  /  DRIVE", "DRIVE CONTROL"), BuildDrive(), 0, 0);
-        AddPanel("audio", UiLang.T("音量・出力  /  AUDIO", "AUDIO CONTROL"), BuildAudio(), 0, 1);
-        AddPanel("tools", UiLang.T("表示ツール  /  TOOLS", "LOCAL TOOLS"), BuildTools(), 0, 2);
-        AddPanel("system", UiLang.T("システム情報  /  SYSTEM PULSE", "SYSTEM PULSE"), BuildSystem(), 1, 0);
-        AddPanel("launcher", UiLang.T("ランチャー  /  QUICK LAUNCH", "QUICK LAUNCH"), BuildLaunch(), 1, 1);
-        AddPanel("modules", UiLang.T("小窓の操作  /  MODULES", "MODULE CONTROL"), BuildModules(), 1, 2);
-        board.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        AddPanel("devices", UiLang.T("ドライブ操作  /  DRIVE", "DRIVE CONTROL"), BuildDrive(), 234);
+        AddPanel("audio", UiLang.T("音量・出力  /  AUDIO", "AUDIO CONTROL"), BuildAudio(), 234);
+        panels.Add("clock", BuildClockModule());
+        AddPanel("system", UiLang.T("システム情報  /  SYSTEM PULSE", "SYSTEM PULSE"), BuildSystem(), 195);
+        AddPanel("launcher", UiLang.T("ランチャー  /  QUICK LAUNCH", "QUICK LAUNCH"), BuildLaunch(), 195);
+        AddPanel("crt", UiLang.T("表示・CRT設定  /  CRT", "CRT SETTINGS"), BuildCrtPanel(), 218);
         monitorDeck = new(settings, preview, Save, store.DirectoryPath);
-        Grid.SetRow(monitorDeck, 2); Grid.SetColumnSpan(monitorDeck, 3); board.Children.Add(monitorDeck);
-        var scroll = new ScrollViewer { Content = board, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        if (!SystemParameters.HighContrast) scroll.SetResourceReference(StyleProperty, "ConsoleViewport");
-        boardScroll = scroll;
-        scroll.ScrollChanged += (_, e) =>
+        AddPanel("monitors", preview ? "MONITOR DECK / DEMO / ON・OFF" : "MONITOR DECK / ON・OFF", monitorDeck, 0);
+        foreach (var pair in monitorDeck.Cards) panels.Add(pair.Key, pair.Value);
+        boardScroll = BuildWorkspace();
+        Grid.SetColumn(boardScroll, 1);
+        middle.Children.Add(boardScroll);
+        console.Children.Add(middle);
+        headerGrid.SizeChanged += (_, _) =>
         {
-            if (e.ViewportWidthChange != 0) board.Width = Math.Max(board.MinWidth, scroll.ViewportWidth);
+            bool compact = headerGrid.ActualWidth < 830;
+            headerGrid.ColumnDefinitions[2].Width = new GridLength(compact ? 0 : 188);
+            topTime.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         };
-        Grid.SetColumn(scroll, 1); middle.Children.Add(scroll); Layout.Children.Add(middle);
         Footer.Text = UiLang.T("準備完了   ローカル動作                     CRT オン / 効果音 オフ", "READY.     LOCAL ONLY                        CRT: ON / SOUND: OFF");
         AddHandler(Mouse.MouseEnterEvent, new MouseEventHandler((_, e) => Hint(e.OriginalSource as DependencyObject)), true);
         AddHandler(Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) => Hint(e.NewFocus as DependencyObject)), true);
         ApplyAll();
-        SourceInitialized += (_, _) => groupDrag = new(this, () => modules.Values, (moved, success) =>
-        {
-            settings.Windows["main"] = WindowPlacement.Read(this);
-            foreach (var window in moved) settings.Windows[window.Key] = WindowPlacement.Read(window);
-            Save();
-            if (!success) { Footer.Text = "WINDOW MOVE INCOMPLETE / USE SHOW ALL"; Log("WARN", "some modules could not follow the console"); }
-        });
         Loaded += (_, _) =>
         {
-            settings.Windows.TryGetValue("main", out var pos); WindowPlacement.Place(this, pos);
-            bool newLayout = pos == null && !settings.Windows.ContainsKey("clock") && !settings.Windows.ContainsKey("meter");
-            if (pos != null)
-            {
-                var actual = WindowPlacement.NativeBounds(this);
-                double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
-                foreach (var key in new[] { "clock", "meter", "crt" })
-                    if (settings.Windows.TryGetValue(key, out var prior))
-                        settings.Windows[key] = ModuleLayout.Restore(pos, prior, actual, scale);
-                settings.Windows["main"] = WindowPlacement.Read(this);
-            }
+            // Preserve the saved display and ignore obsolete standalone module coordinates.
+            if (!settings.Windows.TryGetValue("home", out var pos) && settings.Windows.TryGetValue("main", out var old))
+                pos = old with { Width = Math.Max(Width, old.Width ?? 0), Height = Math.Max(Height, old.Height ?? 0) };
+            WindowPlacement.Place(this, pos);
+            settings.Windows["home"] = WindowPlacement.Read(this);
+            LayoutHome();
             Log("LOCAL", preview ? "preview console ready; OS writes disabled" : "console ready / local services only");
             if (store.Warning != null) Log("WARN", store.Warning);
             ScanOutputs(); SyncAudio(); ScanDrives(); Tick(); slowTimer.Start(); audioTimer.Start(); peakTimer.Start();
             _ = RefreshSystemInfoAsync();
-            ShowModule("clock", false); ShowModule("meter", false);
-            if (newLayout && WindowPlacement.Tile(this, [modules["clock"], modules["meter"]]))
-                SavePositions();
         };
         slowTimer.Tick += (_, _) => Tick(); audioTimer.Tick += (_, _) => { if (AudioVisible()) SyncAudio(); };
         peakTimer.Tick += (_, _) => UpdatePeaks();
@@ -263,7 +251,7 @@ public sealed partial class ConsoleWindow : RetroWindow
                 if (!rest.PrepareToExit() && MessageBox.Show(this,
                     UiLang.T("完了した休憩を保存できません。未保存のまま終了しますか？\n「いいえ」で時計に戻り、再保存できます。", "The completed break could not be saved. Exit without saving?\nChoose No to return to the clock and retry."),
                     UiLang.T("ねむまる / 未保存の休憩", "Nemumaru / Unsaved break"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
-                { ShowModule("clock"); Tick(); return; }
+                { SelectSection("clock"); Tick(); return; }
                 Relaunch = languageRestartRequested;
                 monitorClosing = true; IsEnabled = false;
                 await monitorDeck.DisposeAsync();
@@ -271,10 +259,10 @@ public sealed partial class ConsoleWindow : RetroWindow
                 _ = Dispatcher.BeginInvoke(Close); return;
             }
             shuttingDown = true;
-            groupDrag?.Dispose(); groupDrag = null;
+            CancelHomeDrag();
             slowTimer.Stop(); audioTimer.Stop(); peakTimer.Stop(); crtSaveTimer.Stop();
-            settings.Windows["main"] = WindowPlacement.Read(this);
-            foreach (var window in modules.Values.ToArray()) window.Close();
+            settings.Windows["home"] = WindowPlacement.Read(this);
+            clockRadar?.Bind(null);
             radarWindow?.Close();
             intelWindow?.Close();
             diskDeck?.Close();
@@ -292,10 +280,8 @@ public sealed partial class ConsoleWindow : RetroWindow
             element = element is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(element) : (element as FrameworkContentElement)?.Parent;
         }
     }
-    void AddPanel(string key, string name, UIElement content, int row, int col)
-    {
-        var panel = Retro.Box(name, content); Grid.SetRow(panel, row); Grid.SetColumn(panel, col); board.Children.Add(panel); panels.Add(key, panel);
-    }
+    void AddPanel(string key, string name, UIElement content, double minimum) =>
+        panels.Add(key, new HomeCard(key, name, content) { MinHeight = minimum });
     static Button CommandButton(string command, string hint, Action action)
     {
         var button = Retro.Button(UiLang.Caption(command), hint, action);
@@ -306,14 +292,9 @@ public sealed partial class ConsoleWindow : RetroWindow
     Border BuildNavigation()
     {
         var p = new StackPanel { Margin = new Thickness(4) };
-        foreach (var (key, name) in new[] { ("local", "local options"), ("devices", "devices"), ("audio", "audio"), ("clock", "clock module"), ("system", "system pulse"), ("monitors", "monitor deck"), ("files", "file deck"), ("disk", "disk deck"), ("security", "security radar"), ("intel", "intel stream"), ("launcher", "launcher"), ("modules", "modules"), ("tools", "local tools"), ("settings", "CRT settings"), ("updates", "updates") })
+        foreach (var (key, name) in new[] { ("local", "local options"), ("devices", "devices"), ("audio", "audio"), ("clock", "clock module"), ("system", "system pulse"), ("monitors", "monitor deck"), ("files", "file deck"), ("disk", "disk deck"), ("security", "security radar"), ("intel", "intel stream"), ("launcher", "launcher"), ("crt", "CRT settings"), ("updates", "updates") })
         {
-            var b = key switch
-            {
-                "clock" => ModuleButton("clock", "+ " + name),
-                "settings" => ModuleButton("crt", "+ " + name),
-                _ => CommandButton("+ " + name, key == "modules" ? UiLang.T("モジュール操作を表示／もう一度でメイン画面に戻る", "Open modules or click again to return home") : UiLang.En ? "Open " + name : UiLang.Caption("+ " + name)[2..] + "を表示", () => SelectSection(key))
-            };
+            var b = CommandButton("+ " + name, UiLang.En ? "Open " + name : UiLang.Caption("+ " + name)[2..] + "を表示", () => SelectSection(key));
             b.FontSize = 11; b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 1, 0, 1); b.BorderThickness = new Thickness(0); b.Height = 26;
             nav.Add(key, b); p.Children.Add(b);
         }
@@ -322,31 +303,34 @@ public sealed partial class ConsoleWindow : RetroWindow
         nav["local"].Background = Retro.Title;
         return new Border { BorderBrush = Retro.Border, BorderThickness = new Thickness(1), Margin = new Thickness(4), Child = new ScrollViewer { Content = p, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } };
     }
+    internal void OpenSensors()
+    {
+        settings.Monitors.Enabled = settings.Monitors.Sensors = true;
+        monitorDeck.ApplyOptions();
+        SelectSection("monitors");
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (!shuttingDown && !monitorClosing && IsVisible) monitorDeck.FocusSensors();
+        }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+    }
     void SelectSection(string key)
     {
-        if (key == "monitors") { SelectSection("local"); monitorDeck.BringIntoView(); return; }
+        if (key == "monitors") { SelectSection("local"); RevealCard("monitors"); return; }
         if (key == "files") { OpenFileDeck(); return; }
         if (key == "disk") { OpenDiskDeck(); return; }
         if (key == "security") { ShowSecurityRadar(); return; }
         if (key == "intel") { ShowIntelStream(); return; }
         if (key == "updates") { ShowUpdates(); return; }
-        if (key == "modules" && section == key) key = "local";
+        if (key == section && key != "local") key = "local";
+        CancelHomeDrag();
         section = key;
-        monitorDeck.Visibility = key == "local" ? Visibility.Visible : Visibility.Collapsed;
-        if (key == "local") boardScroll.ScrollToTop();
+        if (key != "local") editingHome = false;
         foreach (var entry in nav) entry.Value.Background = entry.Key == key ? Retro.Title : Retro.Background;
-        foreach (var entry in panels)
-        {
-            Grid.SetRowSpan(entry.Value, 1);
-            entry.Value.Visibility = key == "local" || entry.Key == key ? Visibility.Visible : Visibility.Collapsed;
-            if (key != "local" && entry.Key == key) { Grid.SetRow(entry.Value, 0); Grid.SetColumn(entry.Value, 0); Grid.SetColumnSpan(entry.Value, 2); }
-            else
-            {
-                int index = panels.Keys.ToList().IndexOf(entry.Key); Grid.SetRow(entry.Value, index / 3); Grid.SetColumn(entry.Value, index % 3); Grid.SetColumnSpan(entry.Value, 1);
-            }
-        }
-        if (key == "system") { Grid.SetColumnSpan(panels["system"], 3); Grid.SetRowSpan(panels["system"], 2); }
         SetSystemExpanded(key == "system");
+        LayoutHome();
+        boardScroll.ScrollToHome();
+        if (key is "clock" or "local") RenderClock(DateTime.Now);
+        if (key == "audio" && !outputBusy) SyncAudio();
         if (key == "system" && (machineSnapshot == null || DateTime.Now - machineSnapshot.CapturedAt > TimeSpan.FromSeconds(30))) _ = RefreshSystemInfoAsync();
         Footer.Text = key.ToUpperInvariant() + " / LOCAL VIEW";
     }
@@ -371,24 +355,45 @@ public sealed partial class ConsoleWindow : RetroWindow
             if (e.Key is System.Windows.Input.Key.Up or System.Windows.Input.Key.Right or System.Windows.Input.Key.Down or System.Windows.Input.Key.Left)
             { SetVolume(state.Volume + (e.Key is System.Windows.Input.Key.Up or System.Windows.Input.Key.Right ? .01f : -.01f)); e.Handled = true; }
         };
-        var right = Retro.Col(Retro.Row(Retro.Label(UiLang.T("全体", "MASTER"), Retro.Text, 10), audioValue),
-            Retro.Row(AudioButton("UP", UiLang.T("音量を2ポイント上げる", "Raise volume by 2 points"), () => SetVolume(state.Volume + .02f)), AudioButton("DOWN", UiLang.T("音量を2ポイント下げる", "Lower volume by 2 points"), () => SetVolume(state.Volume - .02f))),
-            Retro.Row(mute, ModuleButton("meter", "METER")));
+        DockPanel Channel(TextBlock label, LedMeter meter)
+        {
+            var channel = new DockPanel { Height = 15, Margin = new Thickness(0, 0, 4, 1) };
+            label.Margin = new Thickness(2, 0, 3, 0);
+            label.FontSize = 10;
+            DockPanel.SetDock(label, Dock.Left);
+            channel.Children.Add(label);
+            channel.Children.Add(meter);
+            return channel;
+        }
+        rightPeakRow = Channel(Retro.Label("R", Retro.Cyan), rightPeak);
+        var level = new DockPanel();
+        var controls = Retro.Row(AudioButton("UP", UiLang.T("音量を2ポイント上げる", "Raise volume by 2 points"), () => SetVolume(state.Volume + .02f)),
+            AudioButton("DOWN", UiLang.T("音量を2ポイント下げる", "Lower volume by 2 points"), () => SetVolume(state.Volume - .02f)), mute);
+        foreach (Button b in controls.Children)
+        {
+            b.Margin = new Thickness(2);
+            b.Padding = new Thickness(4, 2, 4, 2);
+            b.FontSize = 11;
+        }
+        DockPanel.SetDock(controls, Dock.Right);
+        level.Children.Add(controls);
+        level.Children.Add(audioValue);
+        peakStatus.ToolTip = UiLang.T("再生出力のピーク値。音量調整前の信号で、消音中にも反応する場合があります。", "Playback peak before master volume. May respond even while muted.");
+        peakStatus.TextTrimming = TextTrimming.CharacterEllipsis;
+        peakStatus.TextWrapping = TextWrapping.NoWrap;
+        peakStatus.Margin = new Thickness(2);
+        var meters = Retro.Col(level, Channel(leftPeakLabel, leftPeak), rightPeakRow, peakStatus);
+        meters.VerticalAlignment = VerticalAlignment.Center;
+        var mixer = new DockPanel { MinHeight = 100 };
+        DockPanel.SetDock(fader, Dock.Left);
+        mixer.Children.Add(fader);
+        mixer.Children.Add(meters);
         outputName.TextTrimming = TextTrimming.CharacterEllipsis; outputName.TextWrapping = TextWrapping.NoWrap;
         outputSelect.ToolTip = UiLang.T("出力を選び「出力を切替」で確定。選ぶだけでは切り替えません", "Choose an output, then click SET OUTPUT to switch");
         AutomationProperties.SetName(outputSelect, UiLang.T("再生デバイス", "Playback output"));
         setOutput = CommandButton("SET OUTPUT", UiLang.T("通常再生の既定出力（Console / Multimedia）を切り替えます。通話用と音量は保持", "Change default playback for Console and Multimedia. Keep call output and volume"), () => _ = SwitchOutput());
         scanOutputs = CommandButton("SCAN", UiLang.T("使用可能な再生出力を再検出", "Rescan playback devices"), ScanOutputs);
-        return Retro.Col(Retro.Row(fader, right), audioStatus, outputName, outputSelect, Retro.Row(setOutput, scanOutputs));
-    }
-    UIElement BuildTools()
-    {
-        raw = Retro.Button("RAW / CRT", UiLang.T("CRTの質感をON/OFF", "Toggle CRT effects"), () => { settings.Crt = !settings.Crt; ApplyAll(); Save(); Log("OK", settings.Crt ? "CRT enabled" : "RAW display / CRT disabled"); });
-        var p = Retro.Col(Retro.Row(raw, CommandButton("DIM", UiLang.T("このアプリの発光を弱める", "Dim the glow in this app"), () => { settings.Bloom = .06; ApplyAll(); Save(); Log("OK", "phosphor dimmed"); })),
-            Retro.Row(ModuleButton("crt", "CRT SET"), CommandButton("RESTORE", UiLang.T("アプリのCRT設定だけ初期値へ戻す", "Reset only the CRT settings"), RestoreCrt)),
-            Retro.Row(CommandButton("RECALL", UiLang.T("全小窓を呼び戻して右側に縦積み", "Bring back all modules and stack them on the right"), () => Arrange(true)), CommandButton("GRID", UiLang.T("右側で幅と上下端をそろえて縦に整列", "Align and stack modules on the right"), () => Arrange(true))),
-            Retro.Label(UiLang.T("ピクセル単位で描画\nエフェクトはアプリ内のみ\n効果音  オフ", "RENDER  / PIXEL ALIGNED\nFX BUS  / WINDOW ONLY\nSOUND   / OFF"), Retro.Dim, 10), Retro.Label(UiLang.T("[■] 操作可能", "[■] LOCAL CONTROL READY"), Retro.Green, 10));
-        return p;
+        return Retro.Col(mixer, audioStatus, outputName, outputSelect, Retro.Row(setOutput, scanOutputs));
     }
     UIElement BuildLaunch()
     {
@@ -453,12 +458,6 @@ public sealed partial class ConsoleWindow : RetroWindow
         }
         return button;
     }
-    UIElement BuildModules() => Retro.Col(
-        Retro.Row(ModuleButton("clock", "SHOW CLOCK"), CommandButton("PIN ALL", UiLang.T("自分の小窓だけ最前面固定", "Keep this app's modules on top"), () => { foreach (var w in modules.Values) w.Topmost = true; SavePositions(); Log("OK", "modules pinned"); })),
-        Retro.Row(ModuleButton("meter", "SPAWN METER"), CommandButton("UNPIN", UiLang.T("小窓の最前面固定を解除", "Unpin the modules"), () => { foreach (var w in modules.Values) w.Topmost = false; SavePositions(); Log("OK", "modules unpinned"); })),
-        Retro.Row(CommandButton("SHOW ALL", UiLang.T("3つの小窓を右側に縦積みして表示", "Stack all three modules on the right"), () => Arrange(true)), CommandButton("HIDE ALL", UiLang.T("小窓を非表示（再表示可能）", "Hide all modules. You can show them again"), () => { foreach (var w in modules.Values) w.Hide(); Log("OK", "modules hidden"); })),
-        Retro.Row(CommandButton("RECALL", UiLang.T("全小窓を呼び戻して右側に縦積み", "Bring back all modules and stack them on the right"), () => Arrange(true)), CommandButton("GRID", UiLang.T("右側で幅と上下端をそろえて縦に整列", "Align and stack modules on the right"), () => Arrange(true))),
-        Retro.Label(UiLang.T("時計・メーター・CRT\nP 固定    x 閉じる", "CLOCK / AUDIO / CRT\nP = PIN     x = CLOSE"), Retro.Dim, 9));
     Border BuildLog()
     {
         var g = new Grid { Height = 126 }; g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(86) });
@@ -530,7 +529,7 @@ public sealed partial class ConsoleWindow : RetroWindow
         ScanOutputs(); SyncAudio(); Log(result.Success ? (preview ? "SIM" : "OK") : "WARN", result.Message);
         if (closeAfterSwitch) Close();
     }
-    bool AudioVisible() => MainVisible() || modules.TryGetValue("meter", out var w) && w.IsVisible && w.WindowState != WindowState.Minimized;
+    bool AudioVisible() => MainVisible() && InHomeViewport(panels["audio"]);
     void SyncAudio()
     {
         var next = audio.Read();
@@ -546,7 +545,7 @@ public sealed partial class ConsoleWindow : RetroWindow
         audioValue.Text = next.Available ? Math.Round(next.Volume * 100).ToString("0") + "%" : "N/A";
         audioStatus.Text = !next.Available ? next.Error : next.Muted ? UiLang.T("消音中・音量は保持", "MUTED / LEVEL PRESERVED") : UiLang.T("既定の再生デバイス・有効", "DEFAULT PLAYBACK / ACTIVE");
         audioStatus.ToolTip = next.Device; mute.Content = UiLang.Caption(next.Muted ? "UNMUTE" : "MUTE"); AutomationProperties.SetName(mute, (string)mute.Content);
-        peakStatus.Text = preview ? "PREVIEW / SIMULATED AUDIO" : next.Muted ? "MUTED / PEAK IS PRE-FADER" : "PEAK / PRE-FADER / NOT FFT";
+        if (!next.Available) peakStatus.Text = "PEAK UNAVAILABLE";
     }
     void SetVolume(float value)
     {
@@ -567,13 +566,13 @@ public sealed partial class ConsoleWindow : RetroWindow
     }
     void UpdatePeaks()
     {
-        if (!modules.TryGetValue("meter", out var w) || !w.IsVisible || w.WindowState == WindowState.Minimized) return;
+        if (!MainVisible() || !InHomeViewport(leftPeak)) return;
         var peaks = audio.Peaks(); PeakSamples++;
         leftPeak.Level = peaks.Length > 0 ? peaks[0] : 0; rightPeak.Level = peaks.Length > 1 ? peaks[1] : 0;
         leftPeakLabel.Text = peaks.Length == 1 ? "M" : "L";
         if (rightPeakRow != null) rightPeakRow.Visibility = peaks.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
-        if (peaks.Length == 0) peakStatus.Text = "PEAK UNAVAILABLE / NO SYNTHETIC DATA";
-        else if (!preview) peakStatus.Text = (state.Muted ? "MUTED / " : "") + (peaks.Length == 2 ? "L / R" : "MONO") + " / PRE-FADER / NOT FFT";
+        if (peaks.Length == 0) peakStatus.Text = UiLang.T("ピーク値を取得できません", "PEAK UNAVAILABLE");
+        else peakStatus.Text = (state.Muted ? "MUTED  /  " : "") + (peaks.Length > 1 ? "L / R" : "MONO") + (preview ? "  ·  DEMO" : "  ·  PRE-FADER");
     }
     void Tick()
     {
@@ -585,13 +584,17 @@ public sealed partial class ConsoleWindow : RetroWindow
             UpdateMetric(cpuValue, cpuGraph, p.Cpu); UpdateMetric(ramValue, ramGraph, p.Ram); UpdateMetric(diskValue, diskGraph, p.Disk);
         }
         rest.Advance(); // A completed timer counts even when its module was hidden or closed.
-        if (modules.TryGetValue("clock", out var cw) && cw.IsVisible)
+        RenderClock(now);
+        if (volumePending && DateTime.UtcNow - lastVolumeChange > TimeSpan.FromMilliseconds(700))
+        { volumePending = false; Log(preview ? "SIM" : "OK", $"master volume: {Math.Round(state.Volume * 100)}%"); }
+    }
+    void RenderClock(DateTime now)
+    {
+        if (MainVisible() && panels.TryGetValue("clock", out var cw) && cw.IsVisible)
         {
             clock?.SetTime(now); if (clockDate != null) clockDate.Text = now.ToString("yyyy.MM.dd  ddd", CultureInfo.InvariantCulture).ToUpperInvariant();
             RenderRest(cw);
         }
-        if (volumePending && DateTime.UtcNow - lastVolumeChange > TimeSpan.FromMilliseconds(700))
-        { volumePending = false; Log(preview ? "SIM" : "OK", $"master volume: {Math.Round(state.Volume * 100)}%"); }
     }
     static void UpdateMetric(TextBlock label, HistoryGraph graph, double? value) { label.Text = value.HasValue ? value.Value.ToString("0") + "%" : "N/A"; graph.Add(value); }
     void Log(string level, string message) { logs.Add(level, message); RefreshLog(); }
@@ -603,129 +606,57 @@ public sealed partial class ConsoleWindow : RetroWindow
         try { File.WriteAllLines(dialog.FileName, logs.Lines); Log("OK", "event log saved"); } catch (Exception ex) { Log("ERROR", "log save failed / " + ex.GetType().Name); }
     }
     void Save() { var error = store.Save(settings); if (error != null) Log("WARN", error); }
-    void SavePositions() { settings.Windows["main"] = WindowPlacement.Read(this); foreach (var w in modules.Values) settings.Windows[w.Key] = WindowPlacement.Read(w); Save(); }
-
-    Button ModuleButton(string key, string label)
+    UIElement BuildCrtPanel()
     {
-        var b = CommandButton(label, "", () => ToggleModule(key));
-        moduleButtons.Add((key, UiLang.Caption(label), b)); SyncModuleButtons(key);
-        return b;
-    }
-    bool ModuleVisible(string key) => modules.TryGetValue(key, out var window) && window.IsVisible && window.WindowState != WindowState.Minimized;
-    void SyncModuleButtons(string key)
-    {
-        bool on = ModuleVisible(key);
-        foreach (var control in moduleButtons.Where(control => control.Key == key))
+        var p = new StackPanel();
+        crtStateLabel = Retro.Label("", Retro.Green, 10);
+        p.Children.Add(crtStateLabel);
+        void Line(string name, Func<double> read, double max, Action<double> change, string hint)
         {
-            string indicator = on ? "●" : "○";
-            control.Button.Content = control.Label.StartsWith("+ ", StringComparison.Ordinal)
-                ? indicator + " " + control.Label[2..] : control.Label + " " + indicator;
-            control.Button.ToolTip = UiLang.En ? key + (on ? " / Hide module" : " / Show module") :
-                (key switch { "clock" => "時計", "meter" => "メーター", _ => "CRT設定" }) + (on ? "を隠す" : "を表示");
-            AutomationProperties.SetItemStatus(control.Button, on ? "ON" : "OFF");
-        }
-    }
-    void ToggleModule(string key)
-    {
-        if (!ModuleVisible(key)) { ShowModule(key); return; }
-        var window = modules[key];
-        settings.Windows[key] = WindowPlacement.Read(window);
-        window.Hide(); Save(); Log("INFO", key + " module hidden");
-    }
-    void ShowModule(string key, bool reveal = true)
-    {
-        if (modules.TryGetValue(key, out var existing))
-        {
-            if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
-            existing.Show();
-            WindowPlacement.Place(existing, WindowPlacement.Read(existing), keepReachableTitle: true);
-            if (reveal) existing.Activate();
-            Log("INFO", key + " module shown"); return;
-        }
-        RetroWindow w;
-        if (key == "clock")
-        {
-            w = BuildClockModule();
-        }
-        else if (key == "meter")
-        {
-            w = new("meter", "AUDIO METER", 420, 182);
-            // WPF elements can have one parent; detach from a previously closed module.
-            if (leftPeak.Parent is Panel lp) lp.Children.Remove(leftPeak);
-            if (leftPeakLabel.Parent is Panel llp) llp.Children.Remove(leftPeakLabel);
-            if (rightPeak.Parent is Panel rp) rp.Children.Remove(rightPeak);
-            if (peakStatus.Parent is Panel sp) sp.Children.Remove(peakStatus);
-            rightPeakRow = Retro.Row(Retro.Label("R", Retro.Cyan), rightPeak);
-            var meterButtons = Retro.Row(AudioButton("MUTE", UiLang.T("マスター音量を保持してミュート切替", "Toggle mute without changing the master volume"), ToggleMute), AudioButton("-", UiLang.T("マスター音量を2ポイント下げる", "Lower master volume by 2 points"), () => SetVolume(state.Volume - .02f)), AudioButton("+", UiLang.T("マスター音量を2ポイント上げる", "Raise master volume by 2 points"), () => SetVolume(state.Volume + .02f)), Retro.Button("PIN", UiLang.T("メーターだけ最前面固定", "Toggle always on top for the meter"), () => { w.Topmost = !w.Topmost; SavePositions(); }));
-            meterButtons.HorizontalAlignment = HorizontalAlignment.Center;
-            var meters = Retro.Col(Retro.Row(leftPeakLabel, leftPeak), rightPeakRow, peakStatus, meterButtons);
-            meters.Margin = new Thickness(14, 14, 8, 0); w.Layout.Children.Add(meters); w.Footer.Text = preview ? "PREVIEW / SIMULATED AUDIO" : "REAL ENDPOINT PEAK / 20 Hz WHEN VISIBLE";
-        }
-        else
-        {
-            w = new("crt", "CRT SETTINGS", 420, 430); var p = new StackPanel { Margin = new Thickness(10, 8, 10, 4) };
-            crtControls.Clear();
-            crtStateLabel = Retro.Label("", Retro.Green, 11); p.Children.Add(crtStateLabel);
-            void Line(string name, Func<double> read, double max, Action<double> change, string hint)
+            var g = new Grid { Height = 25 };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(82) }); g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+            g.Children.Add(Retro.Label(name, Retro.Text, 11));
+            var valueLabel = Retro.Label("", Retro.Cyan, 11); valueLabel.HorizontalAlignment = HorizontalAlignment.Right; valueLabel.TextWrapping = TextWrapping.NoWrap;
+            var slider = new Slider { Minimum = 0, Maximum = 100, Value = read() / max * 100, SmallChange = 1, LargeChange = 10, IsMoveToPointEnabled = true, Height = 23, Margin = new Thickness(3, 1, 3, 1), ToolTip = hint + UiLang.T(" / 0-100% / このアプリだけ", " / 0-100% / This app only") };
+            AutomationProperties.SetName(slider, name);
+            crtControls.Add(name, (slider, valueLabel, read, max));
+            slider.ValueChanged += (_, _) =>
             {
-                var g = new Grid { Height = 31 };
-                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) }); g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
-                g.Children.Add(Retro.Label(name, Retro.Text, 11));
-                var valueLabel = Retro.Label("", Retro.Cyan, 11); valueLabel.HorizontalAlignment = HorizontalAlignment.Right; valueLabel.TextWrapping = TextWrapping.NoWrap;
-                var slider = new Slider { Minimum = 0, Maximum = 100, Value = read() / max * 100, SmallChange = 1, LargeChange = 10, IsMoveToPointEnabled = true, Height = 25, ToolTip = hint + UiLang.T(" / 0-100% / このアプリだけ", " / 0-100% / This app only") };
-                AutomationProperties.SetName(slider, name);
-                crtControls.Add(name, (slider, valueLabel, read, max));
-                slider.ValueChanged += (_, _) =>
-                {
-                    if (syncingCrtControls) return;
-                    change(slider.Value / 100 * max); ApplyAll();
-                    crtSaveTimer.Stop(); crtSaveTimer.Start();
-                };
-                slider.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler((_, _) => CommitCrtChanges())); slider.LostKeyboardFocus += (_, _) => CommitCrtChanges();
-                Grid.SetColumn(slider, 1); Grid.SetColumn(valueLabel, 2); g.Children.Add(slider); g.Children.Add(valueLabel); p.Children.Add(g);
-            }
-            Line("SCANLINE", () => settings.Scanline, .18, v => settings.Scanline = v, UiLang.T("横方向の走査線を濃くする", "Darken horizontal scanlines"));
-            Line("BLOOM", () => settings.Bloom, .5, v => settings.Bloom = v, UiLang.T("明るい文字と線の光をにじませる", "Spread the glow of bright text and lines"));
-            Line("RGB EDGE", () => settings.Rgb, .5, v => settings.Rgb = v, UiLang.T("赤と青の輪郭を左右にずらす", "Offset red and blue edges"));
-            Line("NOISE", () => settings.Noise, .08, v => settings.Noise = v, UiLang.T("静止した粒状ノイズを重ねる", "Add static grain"));
-            Line("VIGNETTE", () => settings.Vignette, .35, v => settings.Vignette = v, UiLang.T("画面の周辺を暗くする", "Darken the edges"));
-            p.Children.Add(Retro.Row(Retro.Button("TEXT -", UiLang.T("文字を小さく（最小11）", "Smaller text (min 11)"), () => ChangeText(-1)), Retro.Button("TEXT +", UiLang.T("文字を大きく（最大14）", "Larger text (max 14)"), () => ChangeText(1)), Retro.Button("RAW", UiLang.T("CRT効果をOFF", "Turn off CRT effects"), () => { settings.Crt = false; ApplyAll(); Save(); })));
-            p.Children.Add(Retro.Row(CommandButton("RESTORE", UiLang.T("CRT設定を初期値へ戻す", "Restore default CRT settings"), RestoreCrt), Retro.Button("CRT ON", UiLang.T("CRT効果をON", "Turn on CRT effects"), () => { settings.Crt = true; ApplyAll(); Save(); })));
-            p.Children.Add(Retro.Box("LIVE PREVIEW", Retro.Col(
-                Retro.Label("GCM-90", Retro.Green, 18),
-                Retro.Label("RGB EDGE / 0123456789", Retro.Cyan, 12),
-                Retro.Row(new Border { Width = 80, Height = 5, Background = Retro.Red, Margin = new Thickness(3) }, new Border { Width = 80, Height = 5, Background = Retro.Green, Margin = new Thickness(3) }, new Border { Width = 80, Height = 5, Background = Retro.Cyan, Margin = new Thickness(3) }))));
-            w.Layout.Children.Add(p); w.Footer.Text = "STATIC FX / NO FLICKER / NO BEEP";
+                if (syncingCrtControls) return;
+                change(slider.Value / 100 * max); ApplyAll();
+                crtSaveTimer.Stop(); crtSaveTimer.Start();
+            };
+            slider.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler((_, _) => CommitCrtChanges())); slider.LostKeyboardFocus += (_, _) => CommitCrtChanges();
+            Grid.SetColumn(slider, 1); Grid.SetColumn(valueLabel, 2); g.Children.Add(slider); g.Children.Add(valueLabel); p.Children.Add(g);
         }
-        // Keep modules independent when the console is minimized, and recoverable
-        // through the taskbar / Alt+Tab instead of hiding their taskbar entries.
-        modules.Add(key, w); w.ShowInTaskbar = true; w.Apply(settings);
-        w.SourceInitialized += (_, _) =>
+        Line("SCANLINE", () => settings.Scanline, .18, v => settings.Scanline = v, UiLang.T("横方向の走査線を濃くする", "Darken horizontal scanlines"));
+        Line("BLOOM", () => settings.Bloom, .5, v => settings.Bloom = v, UiLang.T("明るい文字と線の光をにじませる", "Spread the glow of bright text and lines"));
+        Line("RGB EDGE", () => settings.Rgb, .5, v => settings.Rgb = v, UiLang.T("赤と青の輪郭を左右にずらす", "Offset red and blue edges"));
+        Line("NOISE", () => settings.Noise, .08, v => settings.Noise = v, UiLang.T("静止した粒状ノイズを重ねる", "Add static grain"));
+        Line("VIGNETTE", () => settings.Vignette, .35, v => settings.Vignette = v, UiLang.T("画面の周辺を暗くする", "Darken the edges"));
+        raw = Retro.Button("RAW", UiLang.T("CRT効果を切り替える", "Toggle CRT effects"), () =>
         {
-            if (settings.Windows.TryGetValue(key, out var saved)) WindowPlacement.Place(w, saved, keepReachableTitle: true);
-            else WindowPlacement.PlaceNewModule(this, w, modules.Values);
-        };
-        w.IsVisibleChanged += (_, _) => SyncModuleButtons(key);
-        w.StateChanged += (_, _) => SyncModuleButtons(key);
-        w.OnPin = SavePositions;
-        w.TitleDragFinished += () =>
-        {
-            if (shuttingDown || !w.IsVisible || w.WindowState != WindowState.Normal) return;
-            settings.Windows["main"] = WindowPlacement.Read(this);
-            settings.Windows[key] = WindowPlacement.Read(w);
+            settings.Crt = !settings.Crt;
+            ApplyAll();
             Save();
-        };
-        w.Closing += (_, _) => settings.Windows[key] = WindowPlacement.Read(w);
-        w.Closed += (_, _) =>
-        {
-            modules.Remove(key);
-            SyncModuleButtons(key);
-            if (key == "crt") { crtControls.Clear(); crtStateLabel = null; CommitCrtChanges(); }
-            if (key == "meter") audioButtons.RemoveAll(b => Window.GetWindow(b) == w);
-            if (!shuttingDown) { Save(); Log("INFO", key + " module closed"); }
-        };
-        w.LocationChanged += (_, _) => { if (w.IsLoaded && w.WindowState == WindowState.Normal) settings.Windows[key] = WindowPlacement.Read(w); };
-        w.Show(); if (key == "crt") SyncCrtControls(); if (reveal) w.Activate(); Tick(); Log("OK", key + " module opened");
+            Log("OK", settings.Crt ? "CRT enabled" : "RAW display / CRT disabled");
+        });
+        var actions = new UniformGrid { Columns = 5, Margin = new Thickness(0, 4, 0, 0), MaxWidth = 490 };
+        actions.Children.Add(Retro.Button("TEXT -", UiLang.T("文字を小さく（最小11）", "Smaller text (min 11)"), () => ChangeText(-1)));
+        actions.Children.Add(Retro.Button("TEXT +", UiLang.T("文字を大きく（最大14）", "Larger text (max 14)"), () => ChangeText(1)));
+        actions.Children.Add(CommandButton("DIM", UiLang.T("発光を弱める", "Dim glow"), () => { settings.Bloom = .06; ApplyAll(); Save(); Log("OK", "phosphor dimmed"); }));
+        actions.Children.Add(raw);
+        actions.Children.Add(CommandButton("RESTORE", UiLang.T("CRT設定を初期値へ戻す", "Restore default CRT settings"), RestoreCrt));
+        foreach (Button b in actions.Children) { b.Padding = new Thickness(2); b.Margin = new Thickness(2); b.FontSize = 11; }
+        p.Children.Add(actions);
+        crtPreview = Retro.Box("LIVE PREVIEW", Retro.Col(Retro.Label("GCM-90", Retro.Green, 18),
+            Retro.Label("RGB EDGE / 0123456789", Retro.Cyan, 12),
+            Retro.Row(new Border { Width = 80, Height = 5, Background = Retro.Red, Margin = new Thickness(3) },
+                new Border { Width = 80, Height = 5, Background = Retro.Green, Margin = new Thickness(3) },
+                new Border { Width = 80, Height = 5, Background = Retro.Cyan, Margin = new Thickness(3) })));
+        crtPreview.Visibility = Visibility.Collapsed;
+        p.Children.Add(crtPreview);
+        return p;
     }
     void CommitCrtChanges() { crtSaveTimer.Stop(); Save(); }
     void SyncCrtControls()
@@ -754,7 +685,7 @@ public sealed partial class ConsoleWindow : RetroWindow
     }
     void ApplyAll()
     {
-        Apply(settings); foreach (var w in modules.Values) w.Apply(settings);
+        Apply(settings);
         fileDeck?.Apply(settings);
         diskDeck?.Apply(settings);
         // Keep headings and instruments at their calibrated size; scale small labels.
@@ -767,126 +698,20 @@ public sealed partial class ConsoleWindow : RetroWindow
                 Labels(child);
             }
         }
-        Labels(Layout); foreach (var w in modules.Values) Labels(w.Layout);
+        Labels(Layout);
         SyncCrtControls();
-        if (raw != null) raw.Content = settings.Crt ? "RAW" : "CRT ON";
+        if (raw != null)
+        {
+            string caption = settings.Crt ? "RAW" : "CRT ON";
+            raw.Content = caption;
+            AutomationProperties.SetName(raw, caption);
+        }
     }
     void RestoreCrt()
     {
         settings.Crt = true; settings.Scanline = .08; settings.Bloom = .22; settings.Noise = .025; settings.Rgb = .25; settings.Vignette = .15;
         ApplyAll(); Save(); Log("OK", "CRT profile restored");
     }
-    void Arrange(bool show)
-    {
-        if (show) { ShowModule("clock", false); ShowModule("meter", false); ShowModule("crt", false); }
-        var visible = new[] { "clock", "meter", "crt" }.Where(k => modules.ContainsKey(k) && modules[k].IsVisible).Select(k => modules[k]).ToArray();
-        if (!WindowPlacement.Tile(this, visible))
-        {
-            Footer.Text = "NOT ENOUGH SCREEN SPACE FOR VERTICAL STACK";
-            Log("WARN", "not enough work area to tile modules without overlap"); return;
-        }
-        foreach (var window in visible) window.Activate();
-        SavePositions(); Log("OK", "modules stacked beside console / aligned rectangle");
-    }
-
-    public async Task ModuleChecks(string directory)
-    {
-        Directory.CreateDirectory(directory);
-        var checks = new Dictionary<string, object>();
-        try
-        {
-            await Task.Delay(1000);
-            Button FindButton(string name)
-            {
-                Button? Find(DependencyObject parent)
-                {
-                    if (parent is Button b && AutomationProperties.GetAutomationId(b) == name) return b;
-                    for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-                    { var found = Find(VisualTreeHelper.GetChild(parent, i)); if (found != null) return found; }
-                    return null;
-                }
-                return Find(Layout) ?? throw new InvalidOperationException("Missing button " + name);
-            }
-            void Click(string name) => FindButton(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            object Bounds(Window w) { var r = WindowPlacement.NativeBounds(w); return new { r.X, r.Y, r.Width, r.Height, w.ActualWidth, w.ActualHeight }; }
-            bool Usable(RetroWindow w)
-            {
-                var r = WindowPlacement.NativeBounds(w); var dpi = VisualTreeHelper.GetDpi(w);
-                return w.IsVisible && w.WindowState == WindowState.Normal && r.Width >= w.Width * dpi.DpiScaleX - 2 && r.Height >= w.Height * dpi.DpiScaleY - 2;
-            }
-            checks["mainBounds"] = Bounds(this);
-            checks["startupClockBounds"] = Bounds(modules["clock"]);
-            checks["startupMeterBounds"] = Bounds(modules["meter"]);
-            Rect mainBefore = WindowPlacement.NativeBounds(this), meterBefore = WindowPlacement.NativeBounds(modules["meter"]);
-            Click("+ CRT settings"); await Task.Delay(200);
-            checks["crtBounds"] = Bounds(modules["crt"]);
-            checks["crtButtonCreatesUsableNativeWindow"] = Usable(modules["crt"]);
-            checks["crtOnScreenWithoutRetilingOthers"] = WindowPlacement.WorkArea(modules["crt"]).Contains(WindowPlacement.NativeBounds(modules["crt"])) &&
-                WindowPlacement.NativeBounds(this) == mainBefore && WindowPlacement.NativeBounds(modules["meter"]) == meterBefore;
-            checks["crtActivated"] = modules["crt"].IsActive;
-            var firstMeter = modules["meter"];
-            Click("SPAWN METER");
-            checks["visibleMeterButtonHides"] = !firstMeter.IsVisible && AutomationProperties.GetItemStatus(FindButton("METER")) == "OFF";
-            Click("METER"); await Task.Delay(200);
-            checks["meterBounds"] = Bounds(modules["meter"]);
-            checks["spawnMeterShowsUsableNativeWindow"] = Usable(modules["meter"]);
-            checks["meterReusesPositionAndAllButtonStates"] = ReferenceEquals(firstMeter, modules["meter"]) &&
-                WindowPlacement.NativeBounds(firstMeter) == meterBefore && AutomationProperties.GetItemStatus(FindButton("SPAWN METER")) == "ON";
-            checks["meterActivated"] = modules["meter"].IsActive;
-            checks["modulesDiscoverableInTaskbar"] = modules.Values.All(w => w.ShowInTaskbar);
-            Click("+ clock module"); checks["clockNavHides"] = !modules["clock"].IsVisible;
-            Click("SHOW CLOCK"); checks["clockPanelRestores"] = Usable(modules["clock"]);
-            Click("+ modules"); checks["modulesPanelOpens"] = section == "modules";
-            Click("+ modules"); checks["modulesPanelReturns"] = section == "local";
-            Click("HIDE ALL"); Click("SPAWN METER"); await Task.Delay(100);
-            checks["hiddenMeterRevealed"] = Usable(modules["meter"]) && WindowPlacement.NativeBounds(firstMeter) == meterBefore;
-            modules["meter"].WindowState = WindowState.Minimized;
-            Click("SPAWN METER"); await Task.Delay(100);
-            checks["minimizedMeterRestored"] = Usable(modules["meter"]);
-            modules["crt"].Close(); Click("+ CRT settings"); await Task.Delay(100);
-            checks["closedCrtRecreatedByButton"] = Usable(modules["crt"]) && WindowPlacement.WorkArea(modules["crt"]).Contains(WindowPlacement.NativeBounds(modules["crt"]));
-            Click("CRT SET"); checks["secondCrtButtonHides"] = !modules["crt"].IsVisible;
-            Click("HIDE ALL"); Click("CRT SET"); await Task.Delay(100);
-            checks["localToolsCrtButtonReveals"] = Usable(modules["crt"]);
-            Click("SPAWN METER");
-            var moved = modules["meter"]; var mainRect = WindowPlacement.NativeBounds(this);
-            WindowPlacement.Place(moved, new(mainRect.Right + 80, mainRect.Top + 55, true));
-            var custom = WindowPlacement.NativeBounds(moved);
-            Click("SPAWN METER"); Click("SPAWN METER"); await Task.Delay(100);
-            checks["customMeterPositionAndPinRestored"] = Usable(moved) && WindowPlacement.NativeBounds(moved) == custom && moved.Topmost;
-            // Park the meter across a work-area edge. Its title is reachable on this desktop
-            // regardless of whether another physical display continues past that edge.
-            void MoveMeter(Point to) => DragCheckPosition(new System.Windows.Interop.WindowInteropHelper(moved).Handle, IntPtr.Zero, (int)to.X, (int)to.Y, 0, 0, 0x0015);
-            var work = WindowPlacement.WorkArea(this);
-            MoveMeter(new Point(work.Right - custom.Width / 2, work.Top + 36));
-            var crossingEdge = WindowPlacement.NativeBounds(moved);
-            Click("METER"); Click("METER");
-            checks["togglingDoesNotClampReachableMonitorEdge"] = WindowPlacement.NativeBounds(moved) == crossingEdge;
-            moved.Close(); Click("METER"); moved = modules["meter"];
-            checks["recreatedMeterRestoresReachableMonitorEdge"] = WindowPlacement.NativeBounds(moved) == crossingEdge && moved.Topmost;
-            MoveMeter(new Point(-90000, -90000)); Click("METER"); Click("METER");
-            checks["togglingRecoversUnreachableTitle"] = WindowPlacement.WorkArea(moved).Contains(WindowPlacement.NativeBounds(moved));
-            MoveMeter(custom.TopLeft);
-            moved.Topmost = false;
-            WindowState = WindowState.Minimized; await Task.Delay(100);
-            checks["modulesIndependentOfMainMinimize"] = Usable(modules["meter"]) && Usable(modules["crt"]);
-            WindowState = WindowState.Normal;
-            foreach (var key in new[] { "crt", "meter" }) Capture(modules[key], Path.Combine(directory, key + ".png"));
-            ShowModule("clock", false);
-            CheckGroupDrag(checks);
-            // Negative monitor coordinates, 150% DPI, and the inclusive arranged gutter.
-            var anchor = new Rect(-900, -100, 600, 400);
-            checks["fourEdgesAndOverlappingWindowAttach"] = new[] { new Rect(-282, 0, 100, 80), new Rect(-1018, 0, 100, 80),
-                new Rect(-800, -198, 100, 80), new Rect(-800, 318, 100, 80), new Rect(-750, 40, 100, 80) }.All(r => ModuleLayout.Attached(anchor, r, 18));
-            checks["outsideGutterAndCornerDoNotAttach"] = !ModuleLayout.Attached(anchor, new(-281, 0, 100, 80), 18) &&
-                !ModuleLayout.Attached(anchor, new(-282, 318, 100, 80), 18);
-            checks["passed"] = checks.Where(x => x.Value is bool).All(x => x.Value is true);
-            File.WriteAllText(Path.Combine(directory, "module-checks.json"), JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
-            Application.Current.Shutdown(checks["passed"] is true ? 0 : 1);
-        }
-        catch (Exception ex) { File.WriteAllText(Path.Combine(directory, "error.txt"), ex.ToString()); Application.Current.Shutdown(1); }
-    }
-
     // Developer verification captures WPF's actual rendered UI. No volume write,
     // drive command, or launcher call is made by this path in native mode.
     public async Task CaptureChecks(string directory)
@@ -895,28 +720,27 @@ public sealed partial class ConsoleWindow : RetroWindow
         {
             Directory.CreateDirectory(directory);
             await Task.Delay(2300);
-            ShowModule("crt"); ApplyAll(); await Task.Delay(200);
+            SetHomeVisible("crt", true); ApplyAll(); await Task.Delay(200);
             Capture(this, Path.Combine(directory, "main-crt-on.png"));
-            foreach (var w in modules.Values) Capture(w, Path.Combine(directory, w.Key + ".png"));
+            foreach (string id in HomeLayout.Primary) Capture(panels[id], Path.Combine(directory, id + ".png"));
             settings.Crt = false; ApplyAll(); await Task.Delay(150); Capture(this, Path.Combine(directory, "main-crt-off.png"));
             settings.Crt = true; ApplyAll();
             var test = new Dictionary<string, object> { ["mode"] = preview ? "preview" : "native-read-only", ["audioAvailable"] = state.Available, ["volume"] = state.Volume, ["mute"] = state.Muted, ["opticalCount"] = driveSelect.Items.Count };
             await CheckSystemPanel(directory, test);
-            var firstClock = modules["clock"]; ShowModule("clock"); test["clockSingleton"] = ReferenceEquals(firstClock, modules["clock"]);
-            var home = WindowPlacement.Read(this);
-            WindowPlacement.Place(firstClock, new(home.X + 60, home.Y + 70, false));
-            var beforeClose = WindowPlacement.Read(firstClock);
-            firstClock.Close(); ShowModule("clock", false); test["clockReopen"] = modules.ContainsKey("clock");
-            var afterOpen = WindowPlacement.Read(modules["clock"]);
-            test["clockPositionRestored"] = Math.Abs(beforeClose.X - afterOpen.X) < 2 && Math.Abs(beforeClose.Y - afterOpen.Y) < 2;
-            modules["meter"].Close(); ShowModule("meter"); test["meterReopen"] = modules.ContainsKey("meter");
+            var firstClock = panels["clock"]; SetHomeVisible("clock", true); test["clockSingleton"] = ReferenceEquals(firstClock, panels["clock"]);
+            UpdateLayout();
+            var beforeClose = (firstClock.Parent, Grid.GetRow(firstClock), Grid.GetColumn(firstClock));
+            SetHomeVisible("clock", false); SetHomeVisible("clock", true); UpdateLayout();
+            test["clockReopen"] = firstClock.IsVisible && Window.GetWindow(firstClock) == this;
+            test["clockPositionRestored"] = beforeClose == (firstClock.Parent, Grid.GetRow(firstClock), Grid.GetColumn(firstClock));
+            SetHomeVisible("audio", false); SetHomeVisible("audio", true); test["meterReopen"] = leftPeak.IsVisible && panels["audio"].IsAncestorOf(leftPeak);
             SelectSection("audio"); test["navigationFilters"] = panels["audio"].IsVisible && panels["devices"].Visibility == Visibility.Collapsed; SelectSection("local");
             bool LauncherFits()
             {
                 UpdateLayout();
                 var panel = panels["launcher"];
                 var content = new Rect(1, 25, panel.ActualWidth - 2, panel.ActualHeight - 26);
-                var buttons = Descendants<Button>(panel).ToArray();
+                var buttons = Descendants<Button>(panel.Layout).ToArray();
                 var bounds = buttons.Select(b => new Rect(b.TranslatePoint(new Point(), panel), b.RenderSize)).ToArray();
                 return buttons.Length == LauncherChecks.Targets.Length + 2 && buttons.All(b => b.IsVisible && b.ActualHeight >= 26)
                     && bounds.All(content.Contains)
@@ -926,7 +750,7 @@ public sealed partial class ConsoleWindow : RetroWindow
             test["launcherActions"] = CheckLauncherActions();
             SelectSection("launcher"); test["launcherExpandedButtonsFit"] = LauncherFits();
             Capture(this, Path.Combine(directory, "launcher.png")); SelectSection("local");
-            var meter = modules["meter"]; meter.Hide(); var before = PeakSamples; await Task.Delay(300); test["hiddenMeterStopsSampling"] = before == PeakSamples; meter.Show();
+            SetHomeVisible("audio", false); var before = PeakSamples; await Task.Delay(300); test["hiddenMeterStopsSampling"] = before == PeakSamples; SetHomeVisible("audio", true); RevealCard("audio");
             WindowState = WindowState.Minimized; var systemBefore = SystemSamples; await Task.Delay(1100); test["minimizedStopsSystemSampling"] = systemBefore == SystemSamples; WindowState = WindowState.Normal;
             test["outputListRead"] = outputSelect.Items.Count == outputs.Length;
             test["outputButtonFitsPanel"] = setOutput.TranslatePoint(new Point(0, setOutput.ActualHeight), panels["audio"]).Y <= panels["audio"].ActualHeight - 7;
@@ -953,10 +777,10 @@ public sealed partial class ConsoleWindow : RetroWindow
             Surface.LayoutTransform = Transform.Identity; Width = 800; Height = 560; UpdateLayout(); await Task.Delay(100);
             Capture(this, Path.Combine(directory, "small-window.png")); test["launcherSmallButtonsFit"] = LauncherFits();
             if (preview) test["consoleScrollbars"] = await CheckConsoleScrollbars(test);
-            Width = 1080; Height = 740;
+            Width = 1480; Height = 880; SetHomeVisible("audio", true); RevealCard("audio");
             var proc = Process.GetCurrentProcess(); var start = proc.TotalProcessorTime; var watch = Stopwatch.StartNew();
             await Task.Delay(2500); proc.Refresh(); test["meterVisibleCpuPercentOfMachine"] = (proc.TotalProcessorTime - start).TotalMilliseconds / watch.Elapsed.TotalMilliseconds / Environment.ProcessorCount * 100; test["workingSetMiB"] = proc.WorkingSet64 / 1048576.0;
-            modules["meter"].Hide(); start = proc.TotalProcessorTime; watch.Restart(); await Task.Delay(2500); proc.Refresh(); test["meterHiddenCpuPercentOfMachine"] = (proc.TotalProcessorTime - start).TotalMilliseconds / watch.Elapsed.TotalMilliseconds / Environment.ProcessorCount * 100;
+            SetHomeVisible("audio", false); start = proc.TotalProcessorTime; watch.Restart(); await Task.Delay(2500); proc.Refresh(); test["meterHiddenCpuPercentOfMachine"] = (proc.TotalProcessorTime - start).TotalMilliseconds / watch.Elapsed.TotalMilliseconds / Environment.ProcessorCount * 100;
             test["peakSamples"] = PeakSamples; test["systemSamples"] = SystemSamples;
             var required = new[] { "clockSingleton", "clockReopen", "clockPositionRestored", "meterReopen", "navigationFilters", "hiddenMeterStopsSampling", "minimizedStopsSystemSampling", "launcherHomeButtonsFit", "launcherExpandedButtonsFit", "launcherScaledButtonsFit", "launcherSmallButtonsFit", "launcherActions" };
             bool passed = required.All(key => test[key] is true) && test["systemPanelPassed"] is true && test["outputListRead"] is true && test["outputButtonFitsPanel"] is true && (!preview || new[] { "consoleScrollbars", "previewVolumeMute", "selectionDoesNotSwitch", "previewOutputSwitch", "previewOutputRestoresSavedLevel" }.All(key => test[key] is true));
@@ -966,11 +790,19 @@ public sealed partial class ConsoleWindow : RetroWindow
         }
         catch (Exception ex) { File.WriteAllText(Path.Combine(directory, "capture-error.txt"), ex.ToString()); Application.Current.Shutdown(1); }
     }
-    internal static void Capture(Window window, string path)
+    internal static void Capture(FrameworkElement window, string path)
     {
-        window.UpdateLayout(); var visual = (FrameworkElement)window.Content;
+        window.UpdateLayout();
+        var visual = window is Window host ? (FrameworkElement)host.Content : window;
         var dpi = VisualTreeHelper.GetDpi(window); var image = new RenderTargetBitmap(Math.Max(1, (int)(visual.ActualWidth * dpi.DpiScaleX)), Math.Max(1, (int)(visual.ActualHeight * dpi.DpiScaleY)), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
-        image.Render(visual); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(path); encoder.Save(file);
+        if (window is Window) image.Render(visual);
+        else
+        {
+            var drawing = new DrawingVisual();
+            using (var dc = drawing.RenderOpen()) dc.DrawRectangle(new VisualBrush(visual), null, new Rect(visual.RenderSize));
+            image.Render(drawing);
+        }
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(path); encoder.Save(file);
     }
 }
 
@@ -985,6 +817,14 @@ static class Checks
         try
         {
             var store = new SettingsStore(temp); File.WriteAllText(store.FilePath, "{broken-json"); var value = store.Load();
+            var home = new HomeLayout { Main = ["audio", "audio", "unknown", "clock"], Hidden = ["crt", "crt", "terminal"] };
+            home.Normalize();
+            Check("homeRepairsInvalidOrder", home.Main.Take(2).SequenceEqual(["audio", "clock"]) && home.Hidden.SequenceEqual(["crt"]) &&
+                home.Main.Distinct().Count() == 14 && home.Main.Count == 14);
+            Check("homeRefusesInvalidMoves", !home.Move("unknown", "audio") && !home.Move("clock", "missing") &&
+                !home.Move("clock", "clock") && home.Main[1] == "clock");
+            Check("homeMovesInBothDirections", home.Move("clock", "terminal") && home.Main[^1] == "clock" &&
+                home.Move("clock", "audio") && home.Main[0] == "clock" && home.Hidden.SequenceEqual(["crt"]));
             Check("corruptSettingsDefaults", value.Crt && store.Warning != null); Check("corruptSettingsPreserved", Directory.GetFiles(temp, "*.invalid-*").Length == 1);
             value.Scanline = 100; value.Windows["clock"] = new(-9999, -8888, true, 420, 212); Check("atomicSettingsSave", store.Save(value) == null);
             var reload = store.Load(); Check("settingsClamp", reload.Scanline == .18); Check("windowPositionRoundTrip", reload.Windows["clock"].Pin && reload.Windows["clock"].X == -9999);

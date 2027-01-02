@@ -106,9 +106,8 @@ public sealed partial class ConsoleWindow
         {
             if (outputBusy || driveBusy) throw new InvalidOperationException(UiLang.T("音声・ドライブの操作が完了してから、もう一度Yesを押してください。", "Wait for the audio or drive operation to finish, then press Yes again."));
             if (fileDeck?.Busy == true) throw new InvalidOperationException(UiLang.T("FILE DECK の処理が終わってから更新してください。", "Wait for FILE DECK to finish before updating."));
-            if (monitorDeck.HasTerminal) throw new InvalidOperationException(UiLang.T("下段の端末をSTOPで終了してから、もう一度Yesを押してください。", "Press STOP in the lower terminal, then press Yes again."));
-            settings.Windows["main"] = WindowPlacement.Read(this);
-            foreach (var window in modules.Values) settings.Windows[window.Key] = WindowPlacement.Read(window);
+            if (monitorDeck.HasTerminal) throw new InvalidOperationException(UiLang.T("端末をSTOPで終了してから、もう一度Yesを押してください。", "Press STOP in the terminal, then press Yes again."));
+            settings.Windows["home"] = WindowPlacement.Read(this);
             var error = store.Save(settings);
             if (error != null) throw new InvalidOperationException(UiLang.T("設定を保存できないため更新を中止しました。", "Update cancelled because settings could not be saved."));
         }, () => { updateWindow!.Owner = null; updateWindow.Close(); Close(); }, ["--data-dir", store.DirectoryPath]) { Owner = this };

@@ -123,11 +123,6 @@ public class RetroWindow : Window
     public readonly DockPanel Layout = new();
     public readonly TextBlock Footer = Retro.Label("LOCAL ONLY / READY", Retro.Dim, 10);
     public string Key { get; }
-    public Action? OnPin;
-    internal event Action? TitleDragStarted;
-    internal event Action? TitleDragFinished;
-    internal void BeginTitleDrag() => TitleDragStarted?.Invoke();
-    internal void EndTitleDrag() => TitleDragFinished?.Invoke();
     readonly CrtDisplayEffect displayEffect = new();
     public RetroWindow(string key, string title, double width, double height, bool main = false)
     {
@@ -145,20 +140,15 @@ public class RetroWindow : Window
         Layout.SizeChanged += (_, _) => UpdateEffectPixelSize();
         var header = new DockPanel { Background = Retro.Title, Height = 28, LastChildFill = true };
         var controls = new StackPanel { Orientation = Orientation.Horizontal };
-        var pin = Retro.Button(main ? "_" : "P", main ? UiLang.T("最小化", "Minimize") : UiLang.T("この小窓の最前面固定", "Toggle always on top"), () => { if (main) WindowState = WindowState.Minimized; else { Topmost = !Topmost; OnPin?.Invoke(); } });
+        var pin = Retro.Button(main ? "_" : "P", main ? UiLang.T("最小化", "Minimize") : UiLang.T("この小窓の最前面固定", "Toggle always on top"), () => { if (main) WindowState = WindowState.Minimized; else Topmost = !Topmost; });
         pin.MinHeight = 20; pin.Width = 24; pin.Margin = new Thickness(1, 3, 1, 3);
-        var close = Retro.Button("x", key == "disk" ? UiLang.T("DISK DECK を閉じる", "Close DISK DECK") : key == "files" ? UiLang.T("FILE DECK を閉じる", "Close FILE DECK") : main ? UiLang.T("アプリと全小窓を終了", "Quit the app and close all modules") : UiLang.T("小窓を閉じる", "Close module"), Close); close.MinHeight = 20; close.Width = 24; close.Margin = pin.Margin;
+        var close = Retro.Button("x", key == "disk" ? UiLang.T("DISK DECK を閉じる", "Close DISK DECK") : key == "files" ? UiLang.T("FILE DECK を閉じる", "Close FILE DECK") : main ? UiLang.T("GCM-90 を終了", "Quit GCM-90") : UiLang.T("小窓を閉じる", "Close module"), Close); close.MinHeight = 20; close.Width = 24; close.Margin = pin.Margin;
         controls.Children.Add(pin); controls.Children.Add(close); DockPanel.SetDock(controls, Dock.Right); header.Children.Add(controls);
         var name = Retro.Label("▣ " + title, Retro.Text, 13); name.Margin = new Thickness(7, 0, 0, 0); header.Children.Add(name);
         name.MouseLeftButtonDown += (_, e) =>
         {
             if (main && e.ClickCount == 2) WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-            else if (e.LeftButton == MouseButtonState.Pressed)
-            {
-                BeginTitleDrag();
-                try { DragMove(); }
-                finally { EndTitleDrag(); }
-            }
+            else if (e.LeftButton == MouseButtonState.Pressed) DragMove();
         };
         DockPanel.SetDock(header, Dock.Top); Layout.Children.Add(header);
         var foot = new Border { Child = Footer, BorderBrush = Retro.Border, BorderThickness = new Thickness(0, 1, 0, 0), Background = Retro.Brush("#0A1030"), MinHeight = 22 };
@@ -351,47 +341,6 @@ public static class WindowPlacement
         return GetMonitorInfo(MonitorFromRect(ref r, 2), ref info)
             ? new Rect(info.Work.Left, info.Work.Top, info.Work.Right - info.Work.Left, info.Work.Bottom - info.Work.Top) : Rect.Empty;
     }
-    public static double ModuleGap(Window console) => Math.Ceiling(ModuleLayout.GapDip * VisualTreeHelper.GetDpi(console).DpiScaleX);
-    public static bool Tile(RetroWindow console, IReadOnlyList<RetroWindow> modules)
-    {
-        if (modules.Count == 0) return true;
-        var work = WorkArea(console);
-        if (console.WindowState != WindowState.Normal) console.WindowState = WindowState.Normal;
-        foreach (var module in modules) if (module.WindowState != WindowState.Normal) module.WindowState = WindowState.Normal;
-        var dpi = VisualTreeHelper.GetDpi(console); var main = NativeBounds(console);
-        var sizes = modules.Select(w => (w.Key, new Size(Math.Ceiling(w.MinWidth * dpi.DpiScaleX), Math.Ceiling(w.MinHeight * dpi.DpiScaleY)))).ToArray();
-        var plan = ModuleLayout.Calculate(work, main.TopLeft, main.Size, new Size(console.MinWidth * dpi.DpiScaleX, console.MinHeight * dpi.DpiScaleY), sizes, ModuleGap(console));
-        if (plan == null) return false;
-        foreach (var window in modules.Prepend(console))
-        {
-            var frame = plan.Frames[window.Key];
-            SetWindowPos(new WindowInteropHelper(window).Handle, IntPtr.Zero, (int)frame.X, (int)frame.Y, (int)frame.Width, (int)frame.Height, 0x0014);
-        }
-        return true;
-    }
-    public static void PlaceNewModule(RetroWindow console, RetroWindow module, IEnumerable<RetroWindow> modules)
-    {
-        var main = NativeBounds(console);
-        var work = WorkArea(console);
-        var size = NativeBounds(module).Size;
-        var occupied = modules.Where(w => w != module && w.IsVisible && w.WindowState == WindowState.Normal).Select(NativeBounds).ToArray();
-        // Try the sides without resizing the console or disturbing a manually placed sibling.
-        foreach (double gap in new[] { ModuleGap(console), 0 })
-        {
-            var slots = from x in new[] { main.Right + gap, main.Left - size.Width - gap }
-                        from y in new[] { main.Top }.Concat(occupied.Select(r => r.Bottom + gap))
-                        select new Point(x, y);
-            var ends = new[] { new Point(main.Left, main.Bottom + gap), new Point(main.Left, main.Top - size.Height - gap) };
-            foreach (var point in slots.Concat(ends))
-            {
-                var frame = new Rect(point, size);
-                if (!work.Contains(frame) || occupied.Any(r => Rect.Intersect(frame, r) is { Width: > 0, Height: > 0 })) continue;
-                Place(module, new(point.X, point.Y, module.Topmost));
-                return;
-            }
-        }
-        OverConsole(console, module);
-    }
     public static void OverConsole(RetroWindow console, RetroWindow module)
     {
         var main = NativeBounds(console); var bounds = NativeBounds(module);
@@ -399,25 +348,11 @@ public static class WindowPlacement
         double width = bounds.Width > 0 ? bounds.Width : module.Width * dpi.DpiScaleX;
         double height = bounds.Height > 0 ? bounds.Height : module.Height * dpi.DpiScaleY;
         double x = main.X + Math.Max(0, main.Width - width - 20 * dpi.DpiScaleX);
-        double offset = (module.Key == "clock" ? 45 : module.Key == "meter" ? 220 : 345) * dpi.DpiScaleY;
+        double offset = 345 * dpi.DpiScaleY;
         double y = main.Y + Math.Clamp(offset, 0, Math.Max(0, main.Height - height - 20 * dpi.DpiScaleY));
         Place(module, new(x, y, module.Topmost));
     }
-    static bool TitleReachable(RetroWindow window, RectI frame)
-    {
-        var dpi = VisualTreeHelper.GetDpi(window);
-        // Exclude the buttons at the right of the title bar: this part must be draggable.
-        var title = frame;
-        title.Right -= (int)Math.Ceiling(58 * dpi.DpiScaleX);
-        title.Bottom = Math.Min(frame.Bottom, frame.Top + (int)Math.Ceiling(28 * dpi.DpiScaleY));
-        if (title.Right <= title.Left || title.Bottom <= title.Top) return false;
-        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        if (!GetMonitorInfo(MonitorFromRect(ref title, 0), ref info)) return false;
-        double visibleWidth = Math.Min(title.Right, info.Work.Right) - Math.Max(title.Left, info.Work.Left);
-        double visibleHeight = Math.Min(title.Bottom, info.Work.Bottom) - Math.Max(title.Top, info.Work.Top);
-        return visibleWidth >= 32 * dpi.DpiScaleX && visibleHeight >= 10 * dpi.DpiScaleY;
-    }
-    public static void Place(RetroWindow window, WindowPosition? saved = null, int offset = 0, bool keepReachableTitle = false)
+    public static void Place(RetroWindow window, WindowPosition? saved = null, int offset = 0)
     {
         if (saved?.Width is > 0) window.Width = Math.Max(window.MinWidth, saved.Width.Value);
         if (saved?.Height is > 0) window.Height = Math.Max(window.MinHeight, saved.Height.Value);
@@ -425,14 +360,12 @@ public static class WindowPlacement
         int x = saved == null ? current.Left + offset : (int)Math.Clamp(saved.X, -100000, 100000);
         int y = saved == null ? current.Top + offset : (int)Math.Clamp(saved.Y, -100000, 100000);
         var desired = new RectI { Left = x, Top = y, Right = x + current.Right - current.Left, Bottom = y + current.Bottom - current.Top };
-        int width = current.Right - current.Left, height = current.Bottom - current.Top;
-        if (!keepReachableTitle || !TitleReachable(window, desired))
-        {
-            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-            if (!GetMonitorInfo(MonitorFromRect(ref desired, 2), ref info)) return;
-            width = Math.Min(width, info.Work.Right - info.Work.Left); height = Math.Min(height, info.Work.Bottom - info.Work.Top);
-            x = Math.Clamp(x, info.Work.Left, info.Work.Right - width); y = Math.Clamp(y, info.Work.Top, info.Work.Bottom - height);
-        }
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(MonitorFromRect(ref desired, 2), ref info)) return;
+        int width = Math.Min(current.Right - current.Left, info.Work.Right - info.Work.Left);
+        int height = Math.Min(current.Bottom - current.Top, info.Work.Bottom - info.Work.Top);
+        x = Math.Clamp(x, info.Work.Left, info.Work.Right - width);
+        y = Math.Clamp(y, info.Work.Top, info.Work.Bottom - height);
         SetWindowPos(handle, IntPtr.Zero, x, y, width, height, 0x0014); // preserve Z order and focus
         if (saved != null) window.Topmost = saved.Pin;
     }

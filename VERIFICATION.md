@@ -10,25 +10,37 @@ The language check starts two preview processes with an isolated profile. It tes
 1. Service checks: settings, bounded log, simulated audio, output-routing behavior and launcher requests/cancellation.
 2. Native UI capture: real audio/system reads without changing OS audio or drive state.
 3. Preview UI capture: operations against a simulated backend.
-4. Module checks: visibility, closing/recreation, pinning and module buttons.
+4. Module checks cover one console, integrated meters, card ordering, enabled panels, persistence, pinning, expanded views and hidden meter activity.
 5. CRT checks: individual rendered pixel changes, RAW/restore/dim, state persistence.
-6. Layout checks: vertical-stack geometry, restore/persistence, and title drags with attached and detached modules.
+6. Layout checks cover seven window sizes, larger text, visibility, card overlap, reachability and the position of reordered panels.
 7. Update dialog: offer/Yes button layout, Later without downloading, explicit Yes wiring and persisted startup-check preference.
 8. Security Radar: manual navigation, evidence and reference snapshots, Defender history and local Autorunsc CSV comparisons.
 9. Intel Stream: opt-in retrieval, fixture headlines, offline history and bookmarks.
 10. Rest clock: duration controls, themes, earned growth and the silent 20/5 timer.
-11. Monitor metrics: adapter resets/hotplug, elapsed-time rates, PID reuse, whole-PC CPU normalization, per-engine GPU aggregation, sensor JSON fixtures, old settings, native network/process/GPU reads and disabled collection.
+11. Monitor metrics: adapter resets/hotplug, elapsed-time rates, PID reuse, whole-PC CPU normalization, per-engine GPU aggregation, WDDM units, AMD sensor flags, RAPL package conversion, optional sensor JSON fixtures, old settings, native network/process/GPU reads and disabled collection. For an opt-in local sensor check, run `--monitor-self-test --sensor-live-check --result <file>`. Check the native rows reported on this hardware, the refresh interval and a fresh CPU baseline after pause. An empty hardware result does not establish device support.
+
+After a Release build run `dotnet msbuild tests/CpuReader/CpuChecks.proj` as a standard user. It verifies package identities, assembly resources, temperature selection, bounds, IPC permissions, and the approved HAWK image digest without registering a service. The demo temperature is synthetic. On real hardware, verify the optional setup through the user-approved Windows prompt, check the package temperature through a standard-user launch, verify idle shutdown, and separately verify removal if authorized.
+
+Both reader suites exercise a timed-out connection, a new connection on the same pipe, shutdown and a stalled receiver on .NET Framework 4.8. For the CPU preview upgrade, check that only the known legacy build offers **Update reader**. Close the application after a reading, confirm the reader stops after about 15 seconds of inactivity, then reopen from a standard account and check that fresh readings return without UAC. Confirm the service still starts on demand and that the upgrade control is gone.
 12. Monitor UI: each checkbox, master switch, persisted selections, pause while inactive, two window widths, actual WPF captures and a real isolated PowerShell command/Unicode/ANSI/Ctrl+C/resize/stop/restart/exit check. Shell testing requires both `--preview --data-dir ... --monitor-check-dir ...` and `--terminal-smoke`; preview alone never starts it.
 13. Globe: incoming/outgoing direction, failed/successful/network/local logon filtering, IPv4-mapped IPv6, private/reserved exclusions, deduplication, unavailable coordinates, XML bounds and native log access. UI checks use visibly marked fictional records. `--globe-self-test --globe-download-check --data-dir <isolated-folder> --result <file>` additionally downloads the official public database and tests offline decoding of a public test address. It never uploads collected addresses.
 
 14. FILE DECK checks in temporary folders cover window reuse, pane layouts, tabs, filtering, previews, favorites, viewer confirmation rules, copy and move guards, and launch restrictions in preview mode. Range tests cover dragging from blank space, reversing direction and selecting across virtualized rows. Transfer tests cover skip, edited and automatically numbered names, mixed batches, late cancellation and destinations created during a prompt. The two public FILE DECK examples show simulated paths. Sending real files to the Recycle Bin and opening external apps are not exercised.
-15. DISK DECK checks cover BYTE CITY addresses, sky rankings, hover and selection, Ctrl and Shift ranges, right-click targeting, batch guards, demo restrictions, synchronized tower and ring targets, motion, local totals, scan limits, cancellation and the handoff to FILE DECK. Recycle Bin checks use a test double for cancellation, volume substitution, changed totals, failure and rescan. The checks do not empty a real Recycle Bin.
+15. DISK DECK checks cover BYTE CITY addresses, sky rankings, hover and selection, Ctrl and Shift ranges, right-click targeting, batch guards, demo restrictions, synchronized tower and ring targets, motion, logical and Windows totals, scans over 150,000 entries and 48 levels, bounded city ranking, cancellation and the handoff to FILE DECK. Building checks cover extension and folder hints, an exclusively locked sample, recursive type totals, ties, empty folders, a rescan that changes the leading type, venue variants and the guide at minimum size. In all three landscapes the running app checks 42 selectable buildings across all sign modes, including long names and the full width of each sign. Separate checks cover attached shops, selection continuity, traffic motion and pausing FX. Recycle Bin checks use a test double for cancellation, volume substitution, changed totals, failure and rescan. The checks do not empty a real Recycle Bin.
+
+Town growth checks compare actual WPF pixels in three landscapes after changing only file count or only logical bytes. Repeating a snapshot must reproduce the same background. Isolated rescan fixtures cover an empty root, loose files, added files of zero length, expansion and shrinkage, an unchanged rescan and a nested scope. The tests check replay completion and interruption, selection during construction, fixed scenery, compact controls and totals beyond the street index limit.
+
+Live checks use actual Windows notifications for files created, resized, moved, renamed and removed in an isolated test tree. They compare WPF pixels and independently enumerated totals, verify selection and address continuity, and cover edits during scanning, busy actions, pausing, resuming, switching scope and closing. Controlled tests cover volume replacement, notification loss, bounded batches and reuse of an untouched branch with skipped entries. Replacement tests move a selected file away and recreate its name, timestamps and optionally its size during a pause, lost notifications and ordinary monitoring.
+
+For offline reader checks run `dotnet msbuild tests/GlobeReader/ReaderChecks.proj` as a standard user. To reuse an existing DB-IP file without downloading, run `--globe-self-test --globe-local-check --data-dir <profile> --result <file>`. Check access denial, a successful empty result, timeouts and invalid frames separately. Service installation, live event access via the service and removal require a separate user-approved Windows test.
+
+Run `--globe-self-test --globe-connections-check --data-dir <profile> --result <file>` as a standard user to check live established TCP counts and offline lookups without storing addresses. In the Japanese and English monitor previews, verify that switching modes clears the previous selection and replaces the markers, list, legend and refresh action.
 
 The local standard-user test reported Security log access denied. Parsing was verified with event fixtures; this does not claim that actual incoming attacks were observed. The optional live database download and local lookup passed with DB-IP City Lite's December 2026 database.
 
 Sensor parsing is tested against the upstream `/data.json` shape; this is not a claim that every hardware sensor or a physical fan was tested. GPU availability depends on the driver. Captures under `artifacts/` may contain local process/user information and are not published. `docs/monitor-deck.png` contains only simulated data.
 
-For the 0.9.0 release, use the public 0.8.0 user ZIP as the input to
+For the 0.10.0 release, use the public 0.9.0 user ZIP as the input to
 `verify-update.ps1`. Run against the final local candidate feed in an empty
 test directory and check the resulting version, native restart and retained settings.
 
@@ -76,14 +88,13 @@ All require a Windows interactive desktop. The rendering tests are not intended
 for a headless Linux runner. `--preview` does not make the normal system panel's
 values fictional; only the explicit gallery capture replaces displayed values with demo data.
 
-The module check uses actual window frames for toggle, detach and reattach behavior.
-In a separate Windows preview, dragging the main title by (+112, +46) physical pixels
-moved the adjacent clock by the same displacement while the detached meter stayed at
-its original coordinates. Two clicks on METER hid it and showed it again.
-The WPF checks also cover a reachable title at the work-area boundary on hide/show
-and close/reopen, and recovery when a module is completely off screen. A known
-limitation in the existing settings path is that closing a minimized module can
-save minimized coordinates for the next launch.
+The home checks run with a separate preview profile. They verify that the same clock
+and CRT controls are used on the home grid and in detail views, the L/R meter belongs
+to the audio panel, and reordering preserves a running break and terminal session.
+The terminal assertion runs only with the explicit terminal smoke option.
+A manual check drags the audio panel and clock to the first slot, relaunches with
+the same profile, verifies the visual order and uses RESET ORDER.
+
 Actual default-output switching and rollback were checked on the development
 PC; optical eject worked there, while tray close was unsupported on that drive.
 

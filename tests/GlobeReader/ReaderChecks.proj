@@ -1,0 +1,23 @@
+<Project DefaultTargets="Test">
+  <!-- Use the installed SDK compiler and Framework reference assemblies only. -->
+  <UsingTask TaskName="Microsoft.CodeAnalysis.BuildTasks.Csc"
+             AssemblyFile="$(MSBuildToolsPath)\Roslyn\Microsoft.Build.Tasks.CodeAnalysis.dll" />
+  <PropertyGroup>
+    <Root>$(MSBuildThisFileDirectory)..\..</Root>
+    <Out>$(Root)\artifacts\globe-reader-test</Out>
+    <Fx>$(MSBuildProgramFiles32)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8</Fx>
+    <Fx Condition="!Exists('$(Fx)\mscorlib.dll')">$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319</Fx>
+  </PropertyGroup>
+  <ItemGroup>
+    <Source Include="ReaderChecks.cs;$(Root)\tools\GlobeReader\*.cs;$(Root)\GlobeAudit.cs;$(Root)\tools\ReaderPipe.cs;$(Root)\tests\ReaderPipeChecks.cs" />
+    <Library Include="mscorlib;System;System.Core;System.Xml;System.Xml.Linq;System.ServiceProcess" />
+  </ItemGroup>
+  <Target Name="Test">
+    <MakeDir Directories="$(Out)" />
+    <Csc Sources="@(Source)" TargetType="exe" Platform="x64" Optimize="true" Deterministic="true"
+         NoConfig="true" NoStandardLib="true" LangVersion="latest" Nullable="annotations" CodePage="65001"
+         MainEntryPoint="TokuControl.GlobeReader.ReaderChecks"
+         References="@(Library->'$(Fx)\%(Identity).dll')" OutputAssembly="$(Out)\ReaderChecks.exe" />
+    <Exec Command="&quot;$(Out)\ReaderChecks.exe&quot;" WorkingDirectory="$(Out)" />
+  </Target>
+</Project>

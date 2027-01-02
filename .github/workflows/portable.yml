@@ -54,13 +54,13 @@ jobs:
               throw "Empty demo screenshot $shot."
             }
           }
-      - name: Test the update from the public v0.8.0 portable ZIP
+      - name: Test the update from the public v0.9.0 portable ZIP
         shell: pwsh
         run: |
-          $old = Join-Path $env:RUNNER_TEMP 'GCM-90-v0.8.0-win-x64.zip'
-          Invoke-WebRequest -Uri 'https://github.com/tokumaru-labs/toku-control/releases/download/v0.8.0/GCM-90-v0.8.0-win-x64.zip' -OutFile $old
-          if ((Get-FileHash -LiteralPath $old -Algorithm SHA256).Hash -ne 'cf567315e9dc574deb753cd7cf1df7d4ab1eb5a57ad9a7b3a702a36a5b768404') {
-            throw 'The v0.8.0 fixture does not match its published SHA-256 digest.'
+          $old = Join-Path $env:RUNNER_TEMP 'GCM-90-v0.9.0-win-x64.zip'
+          Invoke-WebRequest -Uri 'https://github.com/tokumaru-labs/toku-control/releases/download/v0.9.0/GCM-90-v0.9.0-win-x64.zip' -OutFile $old
+          if ((Get-FileHash -LiteralPath $old -Algorithm SHA256).Hash -ne '86fa20f808702347bbcfa8d3ac9ba4bf7e2a23dfe8dc4b9e23b1e4d5d084a276') {
+            throw 'The v0.9.0 fixture does not match its published SHA-256 digest.'
           }
           ./verify-update.ps1 -OldZip $old -CandidateFeed "artifacts/release-v$env:GCM_VERSION" -Destination "$PWD/artifacts/upgrade"
       - name: Save test reports and synthetic demo screenshots

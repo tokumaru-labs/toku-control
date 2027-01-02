@@ -81,7 +81,7 @@ public sealed partial class ConsoleWindow
             Select(true);
             checks["persisted without forced restart"] = store.Load().Language == next && !Relaunch &&
                 UiLang.Code == expected && Find(guideLabel).IsVisible && languageButton.Content.ToString()!.EndsWith('*');
-            checks["old settings retained"] = store.Load().Windows.ContainsKey("main");
+            checks["old settings retained"] = store.Load().Windows.ContainsKey("home");
             checks["passed"] = checks.Values.All(v => v);
         }
         catch (Exception ex)

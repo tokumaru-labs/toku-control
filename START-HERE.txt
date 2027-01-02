@@ -1,4 +1,4 @@
-GCM-90 v0.9.0 - Tokumaru Labs
+GCM-90 v0.10.0 - Tokumaru Labs
 
 旧称 Toku Control。ZIPをすべて展開して、一番上の TokuControl.exe を起動します。
 Formerly Toku Control. The launcher is still TokuControl.exe.
@@ -9,6 +9,8 @@ Formerly Toku Control. The launcher is still TokuControl.exe.
 DISK DECK
 Choose a folder or try EXPLORE DEMO. Scans are read-only. In BYTE CITY,
 pick a file in the sky index to see its building. RADAR shows folder totals.
+LIVE ON follows changes in the selected folder and its subfolders while open.
+Click LIVE to pause or resume. The demo uses static sample data.
 Double-click to preview an image, play a video in its default app or open a
 folder in FILE DECK. Right-click for Explorer and file actions.
 Ctrl-click toggles one item. Shift-click selects a range. Check the selection
@@ -16,6 +18,8 @@ with LIST. Use Ctrl+C or Ctrl+X, then Ctrl+V in Explorer. Delete asks before
 moving the selection to the Recycle Bin. File actions are disabled in the demo.
 フォルダーを選ぶか、デモで試せます。解析は読み取り専用です。BYTE CITY の空の索引で
 ファイルを選ぶと、地上の番地が光ります。「容量図」でフォルダーごとの容量を見られます。
+LIVE ON で、開いている間だけ解析したフォルダーとその配下の変更を自動反映します。
+LIVE で停止・再開できます。デモでは固定のサンプルを使います。
 ダブルクリックで画像をプレビューし、動画は既定のアプリ、フォルダーは FILE DECK で開きます。
 Ctrl＋クリックで追加・解除、Shift＋クリックで範囲選択。「選択一覧」で対象を確認できます。
 右クリックで操作メニューを開けます。Ctrl+C でコピー、Ctrl+X で切り取り、エクスプローラーの
@@ -29,7 +33,7 @@ clears your entire Recycle Bin on that drive. This cannot be undone.
 
 Extract the entire ZIP into a new folder, then run the TOP-LEVEL TokuControl.exe.
 Keep Update.exe, current/ and all other extracted files together.
-Windows x64. The .NET runtime is included. No administrator rights required.
+Windows x64. The .NET runtime is included. Run the main app as a standard user.
 This release is unsigned; no installer is required.
 New version available > YES / UPDATE downloads, verifies, updates and restarts.
 LATER skips it. + updates provides manual checking and a startup-check switch.
@@ -43,27 +47,42 @@ indicated pane on the same drive. You can also copy between drives.
 Drag across rows or upward from below the last file, then check the destination.
 Choose Skip or Save as for existing names. You can edit the suggested name or
 apply automatic numbering to the remaining conflicts. No files are overwritten.
-Drag Clock or Audio Meter by its title bar to save its position. Attach it to
-the main window to move both together.
+Drag a blue header onto another panel or choose EDIT HOME and use the arrows.
+The clock and CRT controls are on the home grid. L/R meters are in Audio.
 QUICK LAUNCH の FILE DECK からファイラーを開けます。Tab で操作ペインを切り替えます。
 右側のプレビューは最初から表示されます。PDF・画像・Markdown・テキストを選択してください。
 Space または F3 で拡大表示、F5 でコピー、F6 で移動します。操作前に画面上部の転送先を確認してください。
 行を上下にドラッグするか、一覧の下の余白から上へドラッグすると複数選択できます。
 同名の項目は「スキップ」か「別名で保存」を選びます。候補名は編集でき、残りの重複に
 まとめて連番を付けることもできます。ドライブをまたぐ移動にはエクスプローラーを使います。
-時計やメーターはタイトルバーをドラッグすると位置が保存され、本体に付けると一緒に動きます。
+時計とCRT設定はホーム、左右のゲージは「音量・出力」にあります。
+見出しを移動先にドラッグするか「並べ替え」の矢印を押します。
+順番と表示項目は自動保存されます。「配置を戻す」は順番だけを戻します。
 
-+ monitor deck opens the lower panels. Each checkbox is ON/OFF; choices are saved.
++ monitor deck shows the monitor switches. Each checkbox is ON/OFF; choices are saved.
 Network, processes and GPU start ON. Sensors, terminal, globe and pipes start OFF.
 SYSTEM PULSE remains unchanged. Use START POWERSHELL to explicitly launch the terminal.
 STOP / exit closes it; an open shell must be stopped before installing an update.
-Sensors require a separately running LibreHardwareMonitor server on 127.0.0.1:8085.
-下段の各パネルは個別ON/OFFでき、次回にも引き継がれます。
-温度・ファン・電力は別途LibreHardwareMonitorとの連携が必要です。
-Globe: 記録を読む → 詳細 / 地域。受信遮断・ログオン失敗の接続元を表示します。
+Turn on Sensors to see supported readings without extra software or admin rights.
+Average CPU package power, if supported, appears after about six seconds.
+Optional CPU temperature: Enable CPU temp requests one-time admin approval for
+an on-demand service using the bundled HAWK driver. Use Remove CPU temp before
+removing the app. Basic sensors work without this setup.
+「+ モニター」で各項目を個別ON/OFFでき、次回にも引き継がれます。
+「温度・ファン」をONにすると、追加ソフトや管理者権限なしで対応項目が表示されます。
+対応PCでは約6秒後にCPUパッケージの平均電力も表示されます。
+CPU温度は任意です。「CPU温度を有効化」で初回だけ管理者の許可が必要です。
+専用サービスが計測時に同梱のHAWKドライバーを使います。別アプリは不要です。
+本体を削除する前に「CPU温度の解除」で専用サービスも削除してください。
+地球儀の「詳細 / 切替」で現在のTCP通信先と、受信遮断・ログオン失敗の記録を切り替えます。
 地域表示には「地理データを取得」（約60MB）が必要です。IP照合はPC内だけで行います。
-Windowsログを読めない場合は管理者としての起動など、ログの読み取り権限が必要です。
+通常起動でログを読めない場合は「遮断・失敗」から「初回設定…」で専用リーダーを登録できます。
+登録・解除には管理者の許可が必要です。本体を削除する前に「リーダー解除…」を実行してください。
 記録の存在は攻撃者の特定、記録がないことは安全の証明にはなりません。
+Globe shows current TCP connections or recorded blocks and logon failures.
+Optional IP geolocation uses a local database. If Windows denies log access,
+set up the optional reader in the events view. Remove it before deleting
+the app. Setting up or removing either reader requires administrator approval.
 Pipesは装飾用で、初期設定はOFFです。
 
 Read current/README.md or current/README.ja.md for controls and limitations.
@@ -79,9 +98,8 @@ The bundled Microsoft components retain their own license terms and notices.
 Downloads and matching source:
 https://github.com/tokumaru-labs/toku-control/releases
 
-SHOW ALL: main console with three modules stacked on the right.
-Clock, meter and CRT buttons toggle their windows. Filled dot = visible.
-Drag the main title bar to move adjacent or overlapping modules. Detached modules stay put.
+EDIT HOME also selects which panels appear. RESET ORDER restores the order only.
+PIN keeps the console on top. Your layout is saved automatically.
 SYSTEM PULSE: open SYSTEM / DISPLAYS > for PC and monitor details.
 QUICK LAUNCH: Command Prompt and Windows PowerShell are available.
 Right-click a supported tool (or press Shift+F10) > Run as administrator.
