@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace TokuControl;
@@ -31,10 +32,23 @@ public sealed partial class ConsoleWindow
         var checks = new Dictionary<string, bool>();
         try
         {
-            Width = 1320; Height = 860;
+            Width = 1024; Height = 720;
             await SettleHome();
+            // The desktop can constrain the native window. Exercise both logical
+            // sizes through WPF without changing the user's display settings.
+            async Task PreviewSize(double width, double height)
+            {
+                Surface.LayoutTransform = new ScaleTransform(ActualWidth / width, ActualHeight / height);
+                await SettleHome();
+            }
             var audioCard = panels["audio"];
             var clockCard = panels["clock"];
+            await PreviewSize(1024, 720);
+            checks["two columns wrap clock and CRT"] = board.ColumnDefinitions.Count == 2 &&
+                Grid.GetColumn(clockCard) == 0 && Grid.GetRow(clockCard) == 1 &&
+                Grid.GetColumn(panels["crt"]) == 1 && Grid.GetRow(panels["crt"]) == 2;
+            await PreviewSize(1320, 860);
+            checks["wide home has three columns"] = board.ColumnDefinitions.Count == 3;
             checks["one board and one console"] = OneConsole() && panels.Values.All(c => c.Parent == board) &&
                 !panels.ContainsKey("meter") && !nav.ContainsKey("meter") && panels.Count == 14;
             checks["meter is part of output controls"] = audioCard.IsAncestorOf(leftPeak) && audioCard.IsAncestorOf(rightPeak) &&
@@ -89,6 +103,13 @@ public sealed partial class ConsoleWindow
             checks["output view includes meter"] = section == "audio" && InHomeViewport(leftPeak) && !crtPreview.IsVisible;
             ClickHome(nav["local"]); await SettleHome();
             checks["returning home keeps layout"] = Order.Main[0] == "sensors" && Grid.GetColumn(clockCard) == 2 && sensor.IsVisible;
+            await PreviewSize(1024, 720);
+            checks["narrow home keeps reordered cards"] = board.ColumnDefinitions.Count == 2 &&
+                Grid.GetRow(clockCard) == 1 && Grid.GetColumn(clockCard) == 0 &&
+                Grid.GetRow(sensor) == 0 && Grid.GetColumn(sensor) == 0 && sensor.IsVisible;
+            await PreviewSize(1320, 860);
+            checks["wide home restores reordered cards"] = board.ColumnDefinitions.Count == 3 &&
+                Grid.GetRow(clockCard) == 0 && Grid.GetColumn(clockCard) == 2 && OneConsole();
             boardScroll.ScrollToBottom(); await SettleHome();
             samples = PeakSamples; await Task.Delay(180);
             checks["offscreen meter idle"] = !InHomeViewport(leftPeak) && PeakSamples == samples;
