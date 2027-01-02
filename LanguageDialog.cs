@@ -95,7 +95,7 @@ public sealed partial class ConsoleWindow
             AutomationProperties.SetName(later, (string)later.Content);
             status.Text = !CanRestartForLanguage
                 ? UiLang.T("処理中のため、変更は次回起動時に反映できます。", "A task is active. You can save the change for the next launch.")
-                : UiLang.T("再起動すると小窓や開いているタブも閉じます。作業を続ける場合は「次回起動時」を選んでください。",
+                : UiLang.T("再起動すると開いている画面やタブも閉じます。作業を続ける場合は「次回起動時」を選んでください。",
                     "Restarting closes the open windows and tabs. Choose Next launch to keep working.");
         }
         bool restart = false;

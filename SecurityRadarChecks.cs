@@ -199,11 +199,14 @@ public sealed partial class ConsoleWindow
             var mainGuide = OwnedWindows.OfType<QuickGuideWindow>().Single();
             var tabs = Descendants<TabControl>(mainGuide).Single();
             checks["console guide opens without starting radar or intel"] = mainGuide.IsVisible && radarSession == null && intelWindow == null &&
-                tabs.SelectedItem is TabItem { Header: "PCを点検" };
-            tabs.SelectedIndex = 1; mainGuide.UpdateLayout();
+                tabs.SelectedItem is TabItem { Header: "ホーム" } &&
+                Descendants<TextBlock>(mainGuide).Any(t => t.Text.Contains("並べ替え"));
+            tabs.SelectedIndex = (int)QuickGuideWindow.Topic.Radar; mainGuide.UpdateLayout();
+            checks["PC guide remains reachable from home"] = tabs.SelectedItem is TabItem { Header: "PCを点検" };
+            tabs.SelectedIndex = (int)QuickGuideWindow.Topic.Changes; mainGuide.UpdateLayout();
             checks["comparison guide explains the manual reference"] = Descendants<TextBlock>(mainGuide).Any(t => t.Text.Contains("SET REFERENCE"));
             GuideButton(this).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            checks["same launcher reuses its guide"] = OwnedWindows.OfType<QuickGuideWindow>().Single() == mainGuide && tabs.SelectedIndex == 0;
+            checks["same launcher reuses its guide"] = OwnedWindows.OfType<QuickGuideWindow>().Single() == mainGuide && tabs.SelectedIndex == (int)QuickGuideWindow.Topic.Home;
             mainGuide.UpdateLayout();
             Capture(mainGuide, Path.Combine(directory, "quick-guide.png"));
             mainGuide.Width = mainGuide.MinWidth; mainGuide.Height = mainGuide.MinHeight; mainGuide.UpdateLayout();
@@ -237,10 +240,11 @@ public sealed partial class ConsoleWindow
             var priorDetail = first.DetailText;
             GuideButton(first).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var radarGuide = first.OwnedWindows.OfType<QuickGuideWindow>().Single();
+            checks["Radar enters PC guide directly"] = Descendants<TabControl>(radarGuide).Single().SelectedItem is TabItem { Header: "PCを点検" };
             radarGuide.Close();
             checks["radar guide preserves evidence without reading or setting a reference"] = !mainGuide.IsVisible && !radarGuide.IsVisible &&
                 first.DetailText == priorDetail && !first.MapVisible && first.Session.Current.Count == 0 && first.Session.Reference.Count == 0;
-            ShowModule("clock", false); clockTheme.SelectedIndex = 1;
+            SetHomeVisible("clock", true); clockTheme.SelectedIndex = 1;
             checks["clock displays unmeasured radar without collecting"] = clockRadar!.Buttons.All(b => b.Content.ToString()!.Contains("未取得")) && radarSession!.Current.Count == 0;
             clockRadar.Buttons[3].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             checks["clock opens TCP evidence without scanning"] = first.DetailText.Contains("TCP connections") && first.DetailText.Contains("次の確認") && radarSession!.Current.Count == 0;
@@ -265,7 +269,7 @@ public sealed partial class ConsoleWindow
             checks["reference notifies clock"] = clockRadar!.Buttons[1].Content.ToString()!.Contains("観測済");
             clockRadar.Buttons[3].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             checks["network guidance opens actual sampled peer"] = first.DetailText.Contains("203.0.113.20") && first.DetailText.Contains("PID") && first.DetailText.Contains("次の確認");
-            Capture(modules["clock"], Path.Combine(directory, "clock-radar-demo.png"));
+            Capture(panels["clock"], Path.Combine(directory, "clock-radar-demo.png"));
             first.MapButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             checks["explicit reference set"] = first.Session.Reference.Count == 4;
             first.MapButtons[2].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

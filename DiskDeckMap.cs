@@ -10,7 +10,7 @@ namespace TokuControl;
 
 // Paint each building as its own visual. WPF hit-tests the same geometry that
 // it draws, including roofs and roads (not an overlapping rectangular bitmap).
-internal sealed class DiskMap(bool radar, Action<DiskItem> open) : Canvas
+internal sealed partial class DiskMap(bool radar, Action<DiskItem> open) : Canvas
 {
     static readonly Brush[] colors = new[]{"#32EAF9", "#BC79FF", "#5AF492", "#FF6FB5", "#FFC252", "#598FFF"}.Select(Retro.Brush).ToArray();
     static readonly Brush ink = Retro.Brush("#020724"), grid = Retro.Brush("#0D2954"),
@@ -34,9 +34,11 @@ internal sealed class DiskMap(bool radar, Action<DiskItem> open) : Canvas
 
     public void Motion(bool enabled)
     {
-        bool run = enabled && lights.Children.Count > 0;
+        if (!enabled) EndGrowth();
+        bool run = enabled && (lights.Children.Count > 0 || route != null);
         if (run == running) return;
         running = run;
+        MoveTraffic(run);
         // One composited layer per map. No timers, repeated scans or per-frame tower redraws.
         if (radar)
         {
@@ -67,8 +69,12 @@ internal sealed class DiskMap(bool radar, Action<DiskItem> open) : Canvas
         public required Point Probe { get; init; }
         public required bool Selected { get; init; }
         public required Action<DrawingContext> Paint { get; init; }
+        internal Predicate<Point>? Contains { get; init; }
         public int TowerHeight { get; init; }
         protected override void OnRender(DrawingContext dc) => Paint(dc);
+        protected override HitTestResult? HitTestCore(PointHitTestParameters args) =>
+            Contains == null ? base.HitTestCore(args) :
+            Contains(args.HitPoint) ? new PointHitTestResult(this,args.HitPoint) : null;
     }
 
     internal void Highlight(DiskItem? item, DiskItem selected)
@@ -99,13 +105,15 @@ internal sealed class DiskMap(bool radar, Action<DiskItem> open) : Canvas
         }
     }
 
-    void Bind(FrameworkElement control, DiskItem item)
+    void Bind(FrameworkElement control, DiskItem item, int annex = -1)
     {
         string detail = $"#{item.Rank:00}   {item.Size}   {Share(item.Bytes, item.Parent!.Bytes)}";
         control.Cursor = Cursors.Hand;
         control.ToolTip = item.FullPath + "\n" + detail + UiLang.T("   /   親フォルダー内", "   /   within parent");
         ToolTipService.SetInitialShowDelay(control, 220);
-        AutomationProperties.SetName(control, item.Name + " " + detail);
+        if (!radar && Scenery != CityScene.Towers)
+            control.ToolTip += "\n" + BuildingHint(item,annex);
+        AutomationProperties.SetName(control, item.Name + " " + detail + (radar ? "" : " " + item.Building.VenueAt(annex)));
         control.MouseRightButtonDown += (_,_)=>Context?.Invoke(item,null);
         control.MouseRightButtonUp += (_,e) =>
         { e.Handled=true; Context?.Invoke(item,control.PointToScreen(e.GetPosition(control))); };
@@ -114,14 +122,15 @@ internal sealed class DiskMap(bool radar, Action<DiskItem> open) : Canvas
         control.MouseLeftButtonDown += (_, e) => { e.Handled = true; open(item); };
     }
 
-    void Add(DiskItem item, Point probe, bool selected, Action<DrawingContext> paint, int height = 0)
+    void Add(DiskItem item, Point probe, bool selected, Action<DrawingContext> paint, int height = 0,
+        Predicate<Point>? contains = null, int annex = -1)
     {
         var glyph = new Glyph
         {
             Width = Width, Height = Height, Item = item, Probe = probe, Selected = selected, Paint = paint,
-            TowerHeight = height
+            TowerHeight = height, Contains = contains
         };
-        Bind(glyph, item);
+        Bind(glyph, item, annex);
         Children.Add(glyph);
     }
 
@@ -161,6 +170,13 @@ internal sealed class DiskMap(bool radar, Action<DiskItem> open) : Canvas
         Box(dc, radar ? water : ink, 0, 0, Width, Height);
         if (!radar)
         {
+            if (Scenery != CityScene.Towers && Backdrop != null)
+            {
+                dc.DrawImage(Backdrop,new Rect(0,0,Width,Height));
+                if (GrowingCity) DrawResidences(dc);
+                dc.DrawRectangle(Scenery==CityScene.Night ? nightShade : dayShade,null,new Rect(0,0,Width,Height));
+                return;
+            }
             for (int y = -320; y < 800; y += 32)
             {
                 Line(dc, grid, new(0,y), new(624,y+312));
@@ -180,13 +196,21 @@ internal sealed class DiskMap(bool radar, Action<DiskItem> open) : Canvas
     public void Draw(DiskItem[] items, DiskItem current, DiskItem area)
     {
         Motion(false);
+        route=null;
         Width = radar ? 320 : 624; Height = radar ? 320 : 496;
         ClipToBounds = true;
         Children.Clear();
         lights.Children.Clear();
         lights.Width = Width; lights.Height = Height;
         if (radar) DrawRadar(items, current, area);
-        else DrawCity(items, current, area);
+        else
+        {
+            Development = Displayed = CityGrowth.For(area.Files, area.Bytes);
+            Backdrop = Scenery == CityScene.Towers ? null : Art!.Landscape(Scenery,GrowingCity);
+            if (Backdrop != null) DrawDistricts(items,current,area);
+            else DrawCity(items,current,area);
+            InvalidateVisual();
+        }
         Children.Add(lights);
         marker.Visibility = Visibility.Collapsed;
         Children.Add(marker);

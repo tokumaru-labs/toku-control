@@ -43,14 +43,14 @@ internal sealed class MonitorChart : FrameworkElement
     }
 }
 
-// Original procedural ambient drawings. No network locations or measurements
-// are implied by either animation; the metrics cards use separate real data.
+// Procedural globe and decorative circuit diagram. Only explicit peer markers
+// represent an estimated network location.
 internal sealed class AmbientMonitor(bool globe) : FrameworkElement
 {
     IReadOnlyList<GlobePeer> peers = [];
     readonly List<(Point Point, GlobePeer Peer)> hits = [];
     public event Action<GlobePeer>? PeerSelected;
-    public void SetPeers(IReadOnlyList<GlobePeer> values) { peers = values; InvalidateVisual(); }
+    public void SetPeers(IReadOnlyList<GlobePeer> values) { peers = values; hits.Clear(); InvalidateVisual(); }
     public void FocusLongitude(double longitude) { rotation = -longitude * Math.PI / 180; InvalidateVisual(); }
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
@@ -142,7 +142,7 @@ internal sealed class AmbientMonitor(bool globe) : FrameworkElement
             if (peer.Location is not { } location) continue;
             var point = Project(location.Latitude, location.Longitude);
             if (!point.Front) continue;
-            Brush color = peer.Reasons.Contains("4625", StringComparison.Ordinal) ? Retro.Red : Retro.Amber;
+            Brush color = peer.IsConnection ? Retro.Cyan : peer.Reasons.Contains("4625", StringComparison.Ordinal) ? Retro.Red : Retro.Amber;
             double radius = 2.5 + Math.Min(3, Math.Log2(Math.Max(1, peer.Count)));
             dc.DrawEllipse(null, new Pen(color, .7), point.Point, radius + 3 + Math.Sin(rotation * 3), radius + 3 + Math.Sin(rotation * 3));
             dc.DrawEllipse(color, null, point.Point, radius, radius);

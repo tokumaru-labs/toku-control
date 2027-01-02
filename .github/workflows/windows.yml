@@ -49,7 +49,7 @@ jobs:
           $p = Start-Process ./artifacts/portable/TokuControl.exe -ArgumentList '--preview --data-dir artifacts/ci-crt-state --crt-check-dir artifacts/ci-crt' -PassThru -Wait -WindowStyle Hidden
           if ($p.ExitCode -ne 0) { throw 'CRT checks failed' }
           if ((Get-Content artifacts/ci-crt/crt-checks.json -Raw | ConvertFrom-Json).passed -ne $true) { throw 'Missing passing CRT report' }
-      - name: WPF module toggles and attached-window dragging
+      - name: WPF home layout, module visibility and reordering
         shell: pwsh
         run: |
           $p = Start-Process ./artifacts/portable/TokuControl.exe -ArgumentList '--preview --data-dir artifacts/ci-mod-state --module-check-dir artifacts/ci-mod' -PassThru -Wait -WindowStyle Hidden

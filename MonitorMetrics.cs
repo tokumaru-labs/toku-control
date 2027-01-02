@@ -17,6 +17,7 @@ public sealed class MonitorOptions
     public bool Sensors { get; set; }
     public bool Terminal { get; set; }
     public bool Globe { get; set; }
+    public bool GlobeConnections { get; set; }
     public bool Pipes { get; set; }
     public bool SortByMemory { get; set; }
 }
@@ -27,8 +28,8 @@ internal record NetworkRate(double Received, double Sent, int Interfaces, bool R
 internal record ProcessCount(int Id, long Started, string Name, double CpuSeconds, long Bytes);
 internal record ProcessUsage(int Id, string Name, double? Cpu, long Bytes);
 internal record GpuReading(double? Busy, double? DedicatedBytes, double? SharedBytes, string Status);
-internal record SensorReading(string Name, string Value, string Kind);
-internal record SensorResult(IReadOnlyList<SensorReading> Values, string Status);
+internal record SensorReading(string Name, string Value, string Kind, bool CpuTemperature = false);
+internal record SensorResult(IReadOnlyList<SensorReading> Values, string Status, string? CpuNote = null);
 internal record DeckSnapshot(NetworkRate? Network, IReadOnlyList<ProcessUsage> Processes,
     GpuReading? Gpu, SensorResult? Sensors, string? NetworkError = null, string? ProcessError = null);
 
@@ -88,6 +89,7 @@ internal sealed class MonitorSampler : IDisposable
     SensorResult? lastSensors;
     double nextSensors;
     public long Reads { get; private set; }
+    internal void ResetSensors() { lastSensors = null; nextSensors = 0; sensors.Reset(); }
     public async Task<DeckSnapshot> ReadAsync(MonitorRequest request, CancellationToken cancellation)
     {
         double now = (double)Stopwatch.GetTimestamp() / Stopwatch.Frequency;
@@ -145,7 +147,7 @@ internal sealed class MonitorSampler : IDisposable
                 nextSensors = now + 6;
             }
         }
-        else { lastSensors = null; nextSensors = 0; }
+        else ResetSensors();
         if (request != default) Reads++;
         return new(network, process, graphics, request.Sensors ? lastSensors : null, networkError, processError);
     }
@@ -186,7 +188,7 @@ internal sealed class GpuCounters : IDisposable
             .Select(g => Math.Clamp(g.Sum(x => Math.Max(0, x.Value)), 0, 100)).ToArray();
         return groups.Length == 0 ? null : groups.Max();
     }
-    static List<(string Name, double Value)> Values(nint counter)
+    internal static List<(string Name, double Value)> Values(nint counter)
     {
         var result = new List<(string, double)>();
         if (counter == 0) return result;
@@ -224,13 +226,52 @@ internal sealed class GpuCounters : IDisposable
     [DllImport("pdh.dll")] static extern uint PdhCloseQuery(nint query);
 }
 
-// Optional, read-only integration. Only this fixed loopback endpoint is used;
-// there is no driver install, elevation, remote server, or fan-speed write.
+// System and driver sensors work on their own. Preserve the optional local
+// source for installations that already have a loopback listener.
 internal sealed class SensorClient : IDisposable
 {
     const int Limit = 1024 * 1024;
     readonly HttpClient client = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(2) };
+    CpuPackagePower? cpu;
+    public void Reset() { cpu?.Dispose(); cpu = null; }
+
     public async Task<SensorResult> ReadAsync(CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        var cpuPower = (cpu ??= new()).Read();
+        var gpu = GpuSensorSource.Read();
+        cancellation.ThrowIfCancellationRequested();
+        SensorResult? external = LocalSourceReady() ? await ReadLocalAsync(cancellation) : null;
+        return await CpuTemperatureClient.AddAsync(Combine(gpu, cpuPower, external), cancellation);
+    }
+
+    internal static SensorResult Combine(IReadOnlyList<SensorReading> gpu, IReadOnlyList<SensorReading> cpu, SensorResult? external)
+    {
+        var values = new List<SensorReading>(gpu);
+        values.AddRange(cpu);
+        bool native = values.Count != 0;
+        bool lhm = external is { Values.Count: > 0 };
+        if (lhm)
+            values.AddRange(external!.Values.Select(v => v with { Name = "LHM / " + v.Name }));
+        return new(values, native ? (lhm ? "PC + LHM" : UiLang.T("PCから取得", "LOCAL PC")) :
+            lhm ? "LHM" : UiLang.T("対応データなし", "No readings"));
+    }
+
+    static bool LocalSourceReady()
+    {
+        try
+        {
+            return IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners()
+                // HTTP.sys may register a wildcard socket for a loopback URL.
+                // The actual request below always targets the IPv4 loopback address.
+                .Any(a => a.Port == 8085 && (a.Address.Equals(System.Net.IPAddress.Loopback)
+                    || a.Address.Equals(System.Net.IPAddress.Any)));
+        }
+        catch (Exception e) when (e is NetworkInformationException or NotSupportedException or System.Net.Sockets.SocketException)
+        { return false; }
+    }
+
+    async Task<SensorResult> ReadLocalAsync(CancellationToken cancellation)
     {
         try
         {
@@ -251,7 +292,7 @@ internal sealed class SensorClient : IDisposable
             return Parse(output.ToArray());
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or OperationCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or JsonException or OperationCanceledException)
         { return new([], UiLang.T("LibreHardwareMonitorに未接続", "LibreHardwareMonitor offline")); }
     }
     internal static SensorResult Parse(byte[] json)
@@ -275,7 +316,21 @@ internal sealed class SensorClient : IDisposable
             else if (Get("Value").Length == 0 && !image.Contains("transparent", StringComparison.OrdinalIgnoreCase) && category.Length == 0 && name.Length > 0) hardware = name;
             string valueText = Get("Value");
             if ((kind.Length > 0 || category.Length > 0) && valueText.Length > 0 && valueText != "-")
-                values.Add(new(Short(hardware + " / " + name), Short(valueText), kind.Length > 0 ? kind : category));
+            {
+                bool cpu = kind == "TEMP" && (id.StartsWith("/amdcpu/", StringComparison.OrdinalIgnoreCase)
+                    || id.StartsWith("/intelcpu/", StringComparison.OrdinalIgnoreCase))
+                    && (name.Contains("Tctl/Tdie", StringComparison.OrdinalIgnoreCase)
+                        || name.Equals("CPU Package", StringComparison.OrdinalIgnoreCase)
+                        || name.Equals("Core (Tdie)", StringComparison.OrdinalIgnoreCase));
+                if (cpu)
+                {
+                    string number = valueText.Trim().Replace(',', '.');
+                    if (number.EndsWith("°C", StringComparison.Ordinal) && double.TryParse(number[..^2].Trim(),
+                        NumberStyles.Float, CultureInfo.InvariantCulture, out double c) && c is >= 1 and <= 130)
+                        values.Add(new(Short(hardware + " / " + name), Short(valueText), "TEMP", true));
+                }
+                else values.Add(new(Short(hardware + " / " + name), Short(valueText), kind.Length > 0 ? kind : category));
+            }
             if (node.TryGetProperty("Children", out var children) && children.ValueKind == JsonValueKind.Array)
                 foreach (var child in children.EnumerateArray()) Visit(child, hardware, category);
         }
@@ -283,5 +338,5 @@ internal sealed class SensorClient : IDisposable
         return new(values, values.Count > 0 ? "LOCAL SENSORS / READ ONLY" : UiLang.T("対応する温度・ファン・電力データなし", "No supported sensor data"));
     }
     static string Short(string text) => new(text.Where(c => !char.IsControl(c)).Take(120).ToArray());
-    public void Dispose() => client.Dispose();
+    public void Dispose() { Reset(); client.Dispose(); }
 }

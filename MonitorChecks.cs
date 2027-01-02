@@ -46,6 +46,7 @@ internal static class MonitorChecks
                 """));
             checks["sensors retain real units and filter non-sensors"] = sensors.Values.Count == 3 && sensors.Values[0].Value == "54 °C";
             checks["missing sensors do not become zero"] = SensorClient.Parse("{}"u8.ToArray()).Values.Count == 0;
+            SensorChecks.Check(checks);
             var old = JsonSerializer.Deserialize<Settings>("{\"Crt\":false,\"Monitors\":null}")!; old.Normalize();
             checks["old settings migrate without changing CRT"] = !old.Crt && old.Monitors.Network && !old.Monitors.Terminal;
             using var live = new MonitorSampler();
@@ -56,6 +57,7 @@ internal static class MonitorChecks
             checks["native process sample includes current app"] = native.Processes.Any(p => p.Id == Environment.ProcessId && p.Bytes > 0);
             checks["native GPU is bounded or unavailable"] = native.Gpu?.Busy is null or (>= 0 and <= 100);
             checks["native GPU status"] = native.Gpu?.Status ?? "unavailable";
+            if (args.Contains("--sensor-live-check")) SensorChecks.CheckLive(live, checks);
             long reads = live.Reads;
             var off = live.ReadAsync(default, CancellationToken.None).GetAwaiter().GetResult();
             checks["disabled monitors do not collect"] = live.Reads == reads && off.Network == null && off.Processes.Count == 0 && off.Gpu == null && off.Sensors == null;
@@ -92,12 +94,12 @@ public sealed partial class ConsoleWindow
         try
         {
             Width = 1280; Height = 960;
-            foreach (var window in modules.Values.ToArray()) window.Close();
             settings.Monitors.Enabled = true;
+            settings.Monitors.GlobeConnections = false;
             settings.Monitors.Network = settings.Monitors.Processes = settings.Monitors.Gpu = true;
             settings.Monitors.Sensors = settings.Monitors.Globe = settings.Monitors.Pipes = settings.Monitors.Terminal = true;
             monitorDeck.ApplyOptions(); UpdateLayout(); monitorDeck.SeedDemo();
-            boardScroll.ScrollToVerticalOffset(445); await Task.Delay(200);
+            boardScroll.ScrollToVerticalOffset(panels["monitors"].TranslatePoint(new Point(), board).Y); await Task.Delay(200);
             checks["enabling terminal does not launch shell"] = !monitorDeck.HasTerminal;
             foreach (string key in new[] { "network", "processes", "gpu", "sensors", "globe", "pipes", "terminal" })
             {
@@ -119,25 +121,27 @@ public sealed partial class ConsoleWindow
             var evidence = new GlobeWindow(monitorDeck.Globe, settings) { Owner = this };
             evidence.Show(); evidence.SelectPeer("192.0.2.10"); await Task.Delay(150);
             checks["globe evidence opens without another collection"] = evidence.IsVisible && monitorDeck.Globe.Peers.Count == 2;
-            Capture(evidence, Path.Combine(directory, "globe-evidence.png")); evidence.Close();
+            Capture(evidence, Path.Combine(directory, "globe-evidence.png"));
+            evidence.CheckLogStates(checks);
+            await evidence.CheckModesAsync(directory, checks, store);
+            evidence.Close();
             monitorDeck.SetActive(false); frames = monitorDeck.AnimationFrames; await Task.Delay(250);
             checks["minimized state stops animation"] = frames == monitorDeck.AnimationFrames;
             monitorDeck.SetActive(true); SelectSection("system");
-            checks["system pulse retains expanded view"] = panels["system"].IsVisible && monitorDeck.Visibility == Visibility.Collapsed;
+            checks["system pulse retains expanded view"] = panels["system"].IsVisible && !monitorDeck.IsVisible && monitorDeck.Cards.Values.All(c => !c.IsVisible);
             SelectSection("monitors"); UpdateLayout(); await Task.Delay(200);
             foreach (double width in new[] { 900d, 1280d })
             {
                 Width = width; UpdateLayout();
-                var deckCards = Descendants<WrapPanel>(monitorDeck).Last();
-                checks[$"cards fit width {width}"] = deckCards.Children.OfType<Border>().All(p => p.ActualWidth >= 230 && p.ActualWidth <= deckCards.ActualWidth);
+                await Task.Delay(100); UpdateLayout();
+                checks[$"cards fit width {width}"] = monitorDeck.Cards.Values.All(p => p.ActualWidth >= 230 && p.ActualWidth <= board.ActualWidth);
             }
             monitorDeck.SeedDemo(); UpdateLayout();
+            var sensorText = Descendants<TextBlock>(panels["sensors"]).Select(t => t.Text).ToHashSet();
+            checks["sensor panel displays supported GPU and CPU readings"] =
+                new[] { "52.5 °C", "46 °C", "58 °C", "820 RPM", "34 W", "24.2 W", "DEMO" }.All(sensorText.Contains);
             monitorDeck.SetActive(false);
-            var bitmap = new RenderTargetBitmap((int)Math.Ceiling(monitorDeck.ActualWidth), (int)Math.Ceiling(monitorDeck.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-            var drawing = new DrawingVisual();
-            using (var dc = drawing.RenderOpen()) dc.DrawRectangle(new VisualBrush(monitorDeck), null, new Rect(monitorDeck.RenderSize));
-            bitmap.Render(drawing); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            using (var stream = File.Create(Path.Combine(directory, "monitor-deck.png"))) encoder.Save(stream);
+            Capture(board, Path.Combine(directory, "monitor-deck.png"));
             Capture(this, Path.Combine(directory, "monitor-window.png"));
             if (terminalSmoke)
             {
@@ -147,6 +151,10 @@ public sealed partial class ConsoleWindow
                 var shell = monitorDeck.Terminal.Session ?? throw new InvalidOperationException("Shell did not start");
                 await Task.Delay(1000);
                 shell.Write(Encoding.UTF8.GetBytes("Write-Output ('TOKU' + (6*7)); Write-Output ([string][char]0x65E5 + [char]0x672C + [char]0x8A9E); Write-Host -ForegroundColor Cyan ('COLOR' + (6*7))\r"));
+                var terminalCard = panels["terminal"];
+                MoveHome(terminalCard, "devices"); await SettleHome();
+                checks["reorder preserves shell session"] = ReferenceEquals(shell, monitorDeck.Terminal.Session) && monitorDeck.HasTerminal && Grid.GetRow(terminalCard) == 0;
+                MoveHome(terminalCard, "pipes"); await SettleHome();
                 string text = "";
                 for (int i = 0; i < 60; i++)
                 {
@@ -182,5 +190,60 @@ public sealed partial class ConsoleWindow
         bool passed = checks.Values.OfType<bool>().All(v => v); checks["passed"] = passed;
         File.WriteAllText(Path.Combine(directory, "monitor-checks.json"), JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
         Application.Current.Shutdown(passed ? 0 : 1);
+    }
+}
+
+internal sealed partial class SecurityGlobe
+{
+    internal void SetEmptyPreview(GlobeAudit.State state)
+    {
+        if (!preview) throw new InvalidOperationException();
+        snapshot = GlobeEvidence.Describe(new(state, []), false);
+        peers = Array.Empty<GlobePeer>();
+        Render();
+    }
+}
+
+internal sealed partial class GlobeWindow
+{
+    internal async Task CheckModesAsync(string directory, Dictionary<string,object> checks, SettingsStore store)
+    {
+        connectionsTab.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await source.RefreshAsync();
+        UpdateLayout();
+        checks["TCP tab uses local TCP fixtures and hides audit controls"] = source.Connections &&
+            source.Peers.Count == 4 && source.Peers.All(p => p.IsConnection) && source.Peers.Sum(p => p.Count) == 6 &&
+            !setup.IsVisible && !setupInfo.IsVisible && logState.Text.StartsWith("TCP") &&
+            list.Items.Count == 4 && list.SelectedItem == null && !detail.Text.Contains("4625");
+        checks["only TCP preference persisted"] = store.Load().Monitors.GlobeConnections &&
+            !File.ReadAllText(store.FilePath).Contains("192.0.2.20");
+        SelectPeer("192.0.2.20");
+        await Task.Delay(100);
+        checks["TCP detail includes port and count without event IDs"] =
+            detail.Text.Contains("443 ×2") && detail.Text.Contains("8443") && !detail.Text.Contains("ID ");
+        ConsoleWindow.Capture(this, Path.Combine(directory, "globe-connections.png"));
+        await source.RefreshAsync();
+        checks["refresh keeps selected TCP peer"] = list.SelectedItem is ListBoxItem {Tag: GlobePeer {Address:"192.0.2.20"}};
+        auditTab.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await source.RefreshAsync();
+        UpdateLayout();
+        checks["audit view restores events and clears TCP selection"] = !source.Connections &&
+            !store.Load().Monitors.GlobeConnections && source.Peers.All(p => !p.IsConnection) &&
+            list.SelectedItem == null && !detail.Text.Contains("8443") && list.Items.Count == 2 && logState.Text.StartsWith("SECURITY LOG");
+    }
+
+    internal void CheckLogStates(Dictionary<string,object> checks)
+    {
+        source.SetEmptyPreview(GlobeAudit.State.Denied);
+        checks["preview never launches setup or downloads"] = !setup.IsVisible && !download.IsEnabled && source.Preview;
+        string denied = detail.Text;
+        checks["denied log does not ask to download data"] = denied.Contains(UiLang.T("初回設定", "Set up log access")) &&
+            logState.Text.Contains(UiLang.T("読取権限", "Access denied")) && geoState.Text.Contains(UiLang.T("デモ位置", "Demo locations"));
+        source.SetEmptyPreview(GlobeAudit.State.Complete);
+        checks["empty snapshot clears previous access warning"] = detail.Text != denied &&
+            detail.Text.Contains(UiLang.T("該当する記録", "No matching events")) && list.Items.Count == 0;
+        source.SetEmptyPreview(GlobeAudit.State.TimedOut);
+        checks["partial snapshot never presented as no matches"] = detail.Text.Contains(UiLang.T("時間切れ", "Time limit"));
+        source.SeedDemo();
     }
 }

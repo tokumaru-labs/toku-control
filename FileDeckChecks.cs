@@ -88,7 +88,6 @@ public sealed partial class ConsoleWindow
 
         try
         {
-            foreach (var module in modules.Values.ToArray()) module.Close();
             string root = Directory.CreateDirectory(Path.Combine(Path.GetFullPath(directory), "demo-" + Guid.NewGuid().ToString("N")[..10])).FullName;
             string[] folders = ["Projects", "Archive", "Downloads", "Music"];
             var paths = folders.Select(n => Directory.CreateDirectory(Path.Combine(root, n)).FullName).ToArray();

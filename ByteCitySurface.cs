@@ -12,7 +12,7 @@ namespace TokuControl;
 
 // Pixel art exported from the approved offline design. Only decode the
 // building bands in view. No browser bridge, remote assets or file thumbnails.
-internal sealed class CitySprites : IDisposable
+internal sealed partial class CitySprites : IDisposable
 {
     readonly ZipArchive archive=new(ByteCityPlan.OpenArt(),ZipArchiveMode.Read);
     readonly Dictionary<string,BitmapSource> cached=[];
@@ -33,12 +33,17 @@ internal sealed class CitySprites : IDisposable
     }
     internal BitmapSource Building(CityLot file,string theme,int mode)
     {
+        if (UseLandmarks)
+        {
+            if (mode == 2) return LotIcon(file,theme=="Night");
+            return StreetIcon(file,theme=="Night");
+        }
         var image=Image(theme+file.Kind+file.Band);
         int w=image.PixelWidth/4,h=image.PixelHeight/3;
         var cut=new CroppedBitmap(image,new Int32Rect(file.Variant*w,mode*h,w,h));
         cut.Freeze(); return cut;
     }
-    public void Dispose() { cached.Clear();archive.Dispose(); }
+    public void Dispose() { cached.Clear();landmarks.Clear();silhouettes.Clear();archive.Dispose(); }
 }
 
 internal sealed class ByteCitySurface : FrameworkElement
@@ -83,7 +88,8 @@ internal sealed class ByteCitySurface : FrameworkElement
             Wall=art.Building(lot,theme,0);
             Neon=art.Building(lot,theme,1);
             int w=Wall.PixelWidth,h=Wall.PixelHeight;
-            Rise=lot.Band==0||lot.Kind=="file"?(int)Math.Round(h*126d/144):(int)Math.Round(h-13d*w/64);
+            Rise=art.UseLandmarks ? h-3 :
+                lot.Band==0||lot.Kind=="file"?(int)Math.Round(h*126d/144):(int)Math.Round(h-13d*w/64);
             Bounds=new(lot.X-w/2,lot.Y-Rise,w,h);
             Plate=new(lot.PlateX-8.5,lot.PlateY-7.5,17,15);
             Number=Text(lot.Number.ToString("00"),12,Brushes.White);
@@ -92,10 +98,10 @@ internal sealed class ByteCitySurface : FrameworkElement
                 var buffer=new byte[w*h*4];
                 new FormatConvertedBitmap(source,PixelFormats.Bgra32,null,0).CopyPixels(buffer,w*4,0);
                 var alpha=new byte[w*h];
-                for(int i=0;i<alpha.Length;i++) alpha[i]=buffer[4*i+3];
+                for(int i=0;i<alpha.Length;i++) alpha[i]=(byte)(buffer[4*i+3] >= (art.UseLandmarks ? 16 : 1) ? 255 : 0);
                 return alpha;
             }
-            pixels=Alpha(Wall);lit=Alpha(Neon);
+            pixels=Alpha(Wall);lit=ReferenceEquals(Wall,Neon)?(byte[])pixels.Clone():Alpha(Neon);
             Roof=Array.FindIndex(lit,n=>n>0)/w+3;
             Flag=new Rect(Math.Clamp(lot.X-41,2,W-84),Math.Max(1,Bounds.Top+Roof-39),82,25);
             // A thin rim follows the selected sprite. It is part of the hit area.

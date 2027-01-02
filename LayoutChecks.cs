@@ -62,7 +62,11 @@ public sealed partial class ConsoleWindow
         checks["scrollWheel"] = wheel;
         boardScroll.ScrollToHome();
         await Settle();
-        bool down = await CheckAxis(true), right = await CheckAxis(false);
+        bool down = await CheckAxis(true);
+        SelectSection("system"); // The full system view keeps two readable detail columns.
+        await Settle();
+        bool right = await CheckAxis(false);
+        SelectSection("local");
         boardScroll.ScrollToHome();
         await Settle();
         return wheel && down && right && boardScroll.HorizontalOffset == 0 && boardScroll.VerticalOffset == 0;
@@ -71,118 +75,81 @@ public sealed partial class ConsoleWindow
     public async Task LayoutChecks(string directory)
     {
         Directory.CreateDirectory(directory);
-        var checks = new Dictionary<string, object>();
+        var checks = new Dictionary<string, bool>();
         try
         {
-            await Task.Delay(400);
-            void Click(string name) => Descendants<Button>(Layout).First(b => AutomationProperties.GetAutomationId(b) == name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Rect[] Bounds() => new[] { WindowPlacement.NativeBounds(this) }.Concat(new[] { "clock", "meter", "crt" }.Select(k => WindowPlacement.NativeBounds(modules[k]))).ToArray();
-            bool Separate() => Bounds().SelectMany((a, i) => Bounds().Skip(i + 1).Select(b => !a.IntersectsWith(b))).All(v => v);
-            bool RectangleOutline(Rect[] r) => r.Skip(1).All(w => w.X == r[1].X && w.Width == r[1].Width)
-                && r[1].Y == r[0].Y && r[3].Bottom == r[0].Bottom && r[1].X > r[0].Right
-                && r[2].Y > r[1].Bottom && r[3].Y > r[2].Bottom;
-            object[] Describe() => Bounds().Select(r => (object)new { r.X, r.Y, r.Width, r.Height }).ToArray();
-            Click("SHOW ALL"); await Task.Delay(200);
-            checks["showAllNoOverlap"] = Separate(); checks["showAllBounds"] = Describe();
-            checks["equalWidthVerticalStackAndRectangle"] = RectangleOutline(Bounds());
-            var work = WindowPlacement.WorkArea(this);
-            checks["allInsideCurrentWorkArea"] = Bounds().All(work.Contains);
-            checks["workArea"] = new { work.X, work.Y, work.Width, work.Height };
-            var original = Bounds();
-            Click("SHOW ALL"); await Task.Delay(150);
-            checks["repeatLayoutStable"] = original.SequenceEqual(Bounds());
-            Click("GRID"); await Task.Delay(150);
-            checks["gridNoOverlap"] = Separate() && RectangleOutline(Bounds());
-            Click("HIDE ALL"); Click("SHOW ALL"); await Task.Delay(150);
-            checks["hiddenModulesRestored"] = modules.Values.All(w => w.IsVisible && w.WindowState == WindowState.Normal) && Separate();
-            modules["meter"].Topmost = true; modules["meter"].WindowState = WindowState.Minimized;
-            modules["crt"].Close(); Click("RECALL"); await Task.Delay(150);
-            checks["recallRestoresMinimizedAndClosed"] = modules.Values.All(w => w.IsVisible && w.WindowState == WindowState.Normal) && Separate();
-            checks["pinPreserved"] = modules["meter"].Topmost; modules["meter"].Topmost = false;
-            WindowState = WindowState.Maximized; Click("SHOW ALL"); await Task.Delay(150);
-            checks["maximizedMainRestoredForLayout"] = WindowState == WindowState.Normal && Separate();
-            foreach (var window in modules.Values.Prepend(this))
+            settings.Monitors.Enabled = settings.Monitors.Sensors = settings.Monitors.Globe = true;
+            monitorDeck.ApplyOptions();
+            foreach (var size in new[] { (1320, 860), (1480, 880), (1366, 728), (1214, 760), (1080, 740), (900, 630), (720, 500) })
             {
-                store.Load().Windows.TryGetValue(window.Key, out var saved); var actual = WindowPlacement.NativeBounds(window);
-                checks[window.Key + "PlacementSaved"] = saved != null && Math.Abs(saved.X - actual.X) < 2 && Math.Abs(saved.Y - actual.Y) < 2;
-                var dpi = VisualTreeHelper.GetDpi(window);
-                checks[window.Key + "SizeSaved"] = saved != null && saved.Width.HasValue && saved.Height.HasValue
-                    && Math.Abs(saved.Width.Value * dpi.DpiScaleX - actual.Width) < 2 && Math.Abs(saved.Height.Value * dpi.DpiScaleY - actual.Height) < 2;
+                (Width, Height) = size;
+                await SettleHome();
+                await Task.Delay(100);
+                var visible = panels.Values.Where(p => p.IsVisible).ToArray();
+                var bounds = visible.Select(p => new Rect(p.TranslatePoint(new Point(), this), p.RenderSize)).ToArray();
+                string key = $"{size.Item1}x{size.Item2}";
+                checks[key + " no overlapping cards"] = bounds.All(r => r.Width > 0 && r.Height > 0) &&
+                    !bounds.SelectMany((a, i) => bounds.Skip(i + 1).Select(b => Rect.Intersect(a, b))).Any(r => !r.IsEmpty && r.Width > 1 && r.Height > 1);
+                checks[key + " one console"] = OneConsole() && boardScroll.ScrollableWidth < 1 && panels.Values.All(c => c.Parent == board);
+                checks[key + " instruments fit"] = new FrameworkElement[] { clock!, minuteWheel, resetRest, leftPeak, rightPeak, startPomo, crtControls["RGB EDGE"].Value }.All(element =>
+                {
+                    var owner = panels.Values.Single(m => m.IsAncestorOf(element));
+                    var rect = element.TransformToAncestor(owner).TransformBounds(new Rect(element.RenderSize));
+                    return rect.Width > 0 && rect.Height > 0 && rect.Left >= 0 && rect.Right <= owner.ActualWidth && rect.Bottom <= owner.ActualHeight;
+                });
+                Capture(this, Path.Combine(directory, "home-" + key + ".png"));
+                clockTheme.SelectedIndex = 1;
+                panels["clock"].UpdateLayout();
+                checks[key + " TRACE spacing"] = TraceRowsFit();
+                clockTheme.SelectedIndex = 0;
+                foreach (var id in HomeLayout.Primary)
+                {
+                    var card = panels[id];
+                    RevealCard(card.Key); await SettleHome();
+                    checks[key + " reachable " + card.Key] = InHomeViewport(card);
+                }
+                SelectSection("local"); await SettleHome();
             }
-            var savedFrames = Bounds(); var savedMain = store.Load().Windows["main"];
-            Width = 800; Height = 600; WindowPlacement.Place(this, savedMain);
-            modules["crt"].Close(); ShowModule("crt", false); await Task.Delay(150);
-            checks["savedSizesRestoreRectangle"] = Bounds().SequenceEqual(savedFrames) && RectangleOutline(Bounds());
-            var savedConsole = new WindowPosition(31, 15, false, 1280, 1032);
-            var clamped = new Rect(31, 0, 1280, 1032);
-            var docked = new WindowPosition(1323, 239, true, 420, 182);
-            var parked = new WindowPosition(2050, 720, false, 420, 182);
-            checks["clampedMainRestoresAttachedMeter"] =
-                ModuleLayout.Restore(savedConsole, docked, clamped, 1) == (docked with { Y = 224 });
-            checks["clampedMainLeavesParkedMeterInPlace"] =
-                ModuleLayout.Restore(savedConsole, parked, clamped, 1) == parked;
-            checks["dockedMeterOnScaledMonitor"] =
-                ModuleLayout.Restore(savedConsole with { Scale = 1 }, docked, new Rect(0, 0, 1920, 1548), 1.5)
-                    == (docked with { X = 1938, Y = 336 });
-            checks["savedDockDoesNotChangeOnSameScreen"] =
-                ModuleLayout.Restore(savedConsole, docked, new Rect(31, 15, 1280, 1032), 1) == docked;
-            var mixedMain = new WindowPosition(0, 0, false, 1080, 740, 1.5);
-            var mixedFrame = new Rect(0, 0, 1620, 1110);
-            var leftClock = new WindowPosition(-438, 0, false, 420, 212, 1);
-            var topMeter = new WindowPosition(0, -200, true, 420, 182, 1);
-            checks["mixedDpiLeftClockKeepsItsOwnWidth"] =
-                ModuleLayout.Restore(mixedMain, leftClock, mixedFrame, 1.5) == leftClock;
-            checks["mixedDpiTopMeterKeepsItsOwnHeight"] =
-                ModuleLayout.Restore(mixedMain, topMeter, mixedFrame, 1.5) == topMeter;
-            checks["mixedDpiShiftKeepsLeftGutter"] =
-                ModuleLayout.Restore(mixedMain, leftClock, new Rect(12, 0, 1620, 1110), 1.5) == (leftClock with { X = -426 });
-            CheckGroupDrag(checks);
-            (string Key, Size Size)[] sizes = [("clock", new(420, 212)), ("meter", new(420, 182)), ("crt", new(420, 430))];
-            void Scenario(string name, Rect area, double scale, string mode)
+            Width = 1214; Height = 860; settings.TextSize = 14; ApplyAll();
+            await SettleHome();
+            checks["large labels leave controls reachable"] = new FrameworkElement[] { resetRest, startRest, mute, setOutput, raw, rightPeak, editHome }.All(control =>
             {
-                var plan = ModuleLayout.Calculate(area, new Point(area.Right - 200, area.Bottom - 100), new Size(1080 * scale, 740 * scale), new Size(720 * scale, 500 * scale), sizes.Select(m => (m.Key, new Size(m.Size.Width * scale, m.Size.Height * scale))).ToArray(), 12 * scale);
-                checks[name] = plan != null && plan.Mode == mode && plan.Frames.Values.All(area.Contains)
-                    && plan.Frames.Values.SelectMany((a, i) => plan.Frames.Values.Skip(i + 1).Select(b => !a.IntersectsWith(b))).All(v => v)
-                    && plan.Frames["main"].Width >= 720 * scale && plan.Frames["main"].Height >= 500 * scale
-                    && RectangleOutline(new[] { "main", "clock", "meter", "crt" }.Select(k => plan.Frames[k]).ToArray());
-            }
-            Scenario("wideScreenUsesRightStack", new(0, 0, 2560, 1400), 1, "STACK");
-            Scenario("fullHdUsesRightStack", new(0, 0, 1920, 1040), 1, "STACK");
-            Scenario("narrowTallScreenKeepsRectangle", new(0, 0, 1366, 900), 1, "STACK");
-            Scenario("negativeMonitorOrigin", new(-1920, -200, 1920, 1040), 1, "STACK");
-            Scenario("scaledPhysicalSizes", new(0, 0, 3840, 2100), 1.5, "STACK");
-            checks["shortScreenDoesNotFallBackToHorizontal"] = ModuleLayout.Calculate(new(0, 0, 1366, 728), new(0, 0), new(1080, 740), new(720, 500), sizes, 12) == null;
-            checks["impossibleLayoutReported"] = ModuleLayout.Calculate(new(0, 0, 800, 600), new(0, 0), new(1080, 740), new(720, 500), sizes, 12) == null;
-            slowTimer.Stop(); clock!.SetTime(new DateTime(2026, 10, 21, 10, 6, 20));
-            await Task.Delay(100);
-            Capture(modules["clock"], Path.Combine(directory, "clock-reference.png"));
-            CaptureArrangement(Path.Combine(directory, "arrangement.png"));
-            checks["passed"] = checks.Values.OfType<bool>().All(v => v);
-            File.WriteAllText(Path.Combine(directory, "layout-checks.json"), JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
-            Application.Current.Shutdown(checks["passed"] is true ? 0 : 1);
+                var parent = panels.Values.FirstOrDefault(p => p.IsAncestorOf(control));
+                if (parent == null) return control.TranslatePoint(new Point(), this).X > 0;
+                var rect = control.TransformToAncestor(parent).TransformBounds(new Rect(control.RenderSize));
+                return rect.Width > 0 && rect.Left >= 0 && rect.Right <= parent.ActualWidth && rect.Bottom <= parent.ActualHeight;
+            });
+            Capture(this, Path.Combine(directory, "large-labels.png"));
+            clockTheme.SelectedIndex = 1;
+            SelectSection("clock"); await SettleHome();
+            checks["large labels in TRACE detail"] = TraceRowsFit();
+            Capture(panels["clock"], Path.Combine(directory, "trace-wide.png"));
+            SelectSection("local"); clockTheme.SelectedIndex = 0;
+            settings.TextSize = 12; ApplyAll();
+            Width = 1480; Height = 880; await SettleHome();
+            ClickHome(editHome);
+            MoveHome(panels["sensors"], "devices");
+            MoveHome(panels["audio"], "devices");
+            await SettleHome();
+            Capture(this, Path.Combine(directory, "edit-home.png"));
+            checks["display matches order"] = Order.Main.Take(3).SequenceEqual(["sensors", "audio", "devices"]) &&
+                panels["sensors"].TranslatePoint(new Point(), board).X < panels["audio"].TranslatePoint(new Point(), board).X;
+            var order = Order.Main.ToArray();
+            Width = 730; await SettleHome();
+            Width = 1480; await SettleHome();
+            checks["resizing keeps custom order"] = Order.Main.SequenceEqual(order) && Grid.GetRow(panels["sensors"]) == 0 && OneConsole();
+            ClickHome(editHome);
+            ResetOrder(); await SettleHome();
+            Capture(panels["clock"], Path.Combine(directory, "clock-reference.png"));
+            Capture(this, Path.Combine(directory, "arrangement.png"));
         }
-        catch (Exception ex) { File.WriteAllText(Path.Combine(directory, "error.txt"), ex.ToString()); Application.Current.Shutdown(1); }
-    }
-
-    // Render the actual WPF window visuals at their measured native positions.
-    // This is a layout proof, not a desktop screenshot containing other apps.
-    void CaptureArrangement(string path)
-    {
-        var windows = new[] { this }.Cast<RetroWindow>().Concat(new[] { "clock", "meter", "crt" }.Select(k => modules[k])).ToArray();
-        var frames = windows.Select(WindowPlacement.NativeBounds).ToArray();
-        double left = frames.Min(r => r.Left), top = frames.Min(r => r.Top);
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen())
+        catch (Exception ex)
         {
-            dc.DrawRectangle(Retro.Background, null, new Rect(0, 0, frames.Max(r => r.Right) - left, frames.Max(r => r.Bottom) - top));
-            for (int i = 0; i < windows.Length; i++)
-            {
-                windows[i].UpdateLayout(); var frame = frames[i]; frame.Offset(-left, -top);
-                dc.DrawRectangle(new VisualBrush((Visual)windows[i].Content) { Stretch = Stretch.Fill }, null, frame);
-            }
+            checks["no exception"] = false;
+            File.WriteAllText(Path.Combine(directory, "error.txt"), ex.ToString());
         }
-        var bitmap = new RenderTargetBitmap((int)(frames.Max(r => r.Right) - left), (int)(frames.Max(r => r.Bottom) - top), 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(visual); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        using var output = File.Create(path); encoder.Save(output);
+        checks["passed"] = checks.Values.All(v => v);
+        File.WriteAllText(Path.Combine(directory, "layout-checks.json"), JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
+        Application.Current.Shutdown(checks["passed"] ? 0 : 1);
     }
 }

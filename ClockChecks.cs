@@ -18,18 +18,30 @@ internal sealed class RestCheckTime : TimeProvider
 
 public sealed partial class ConsoleWindow
 {
+    bool TraceRowsFit()
+    {
+        var card = panels["clock"];
+        Rect Box(FrameworkElement view) => view.TransformToAncestor(card).TransformBounds(new Rect(view.RenderSize));
+        var digits = Box(clock!);
+        var status = Box(traceConsole);
+        return clock!.IsVisible && traceConsole.IsVisible && !clockDate!.IsVisible &&
+            digits.Height >= 32 && status.Top - digits.Bottom >= 7 && status.Height >= 25 &&
+            Box(minuteWheel).Top - status.Bottom >= 3 && Box(timerBar).Bottom <= Box(card.Footer).Top &&
+            status.Left >= 0 && status.Right <= card.ActualWidth;
+    }
+
     internal async Task CheckRestClock(string directory, RestCheckTime time)
     {
         Directory.CreateDirectory(directory);
         var checks = new Dictionary<string, bool>(); string? error = null;
         try
         {
-            await Task.Delay(150); var w = modules["clock"]; w.UpdateLayout();
+            await Task.Delay(150); var w = panels["clock"]; w.UpdateLayout();
             void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             void Wheel(int delta) => minuteWheel.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 1, delta) { RoutedEvent = Mouse.PreviewMouseWheelEvent });
             var journal = new HackerJournal(Path.Combine(store.DirectoryPath, "nemumaru-preview"));
             checks["new room and prepared local art"] = rest.Growth.Days == 0 && room.Source == HackerScenes.Value[0] && HackerScenes.Value.Distinct().Count() == 4;
-            checks["compact clock, art and controls visible"] = w.ActualWidth == 420 && w.ActualHeight == 212 && room.ActualHeight > 90 &&
+            checks["compact clock, art and controls visible"] = w.ActualWidth >= 330 && w.ActualHeight >= 212 && Window.GetWindow(w) == this && room.ActualHeight > 90 &&
                 new FrameworkElement[] { room, roomLabel, clockTheme, clock!, clockDate!, minuteWheel, startRest, resetRest, timerBar }.All(el =>
                 {
                     var rect = el.TransformToAncestor(w).TransformBounds(new Rect(new Size(el.ActualWidth, el.ActualHeight)));
@@ -43,36 +55,45 @@ public sealed partial class ConsoleWindow
             void KeyPress(Key key) => minuteWheel.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(minuteWheel), 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
             KeyPress(System.Windows.Input.Key.Down); bool keyTen = minuteWheel.Value == 10; KeyPress(System.Windows.Input.Key.Home);
             checks["keyboard selects without starting"] = keyTen && minuteWheel.Value == 5 && !rest.Running;
+            double roomHeight = clock!.ActualHeight;
             clockTheme.SelectedIndex = 1; w.UpdateLayout();
+            checks["TRACE separates the time, prompt and timer at rest"] = TraceRowsFit() &&
+                clock.ActualHeight < roomHeight && traceConsole.Prompt == "toku> trace.status";
+            Capture(w, Path.Combine(directory, "clock-trace-ready.png"));
             Click(startRest); var initialPrompt = traceConsole.Prompt;
             await Task.Delay(420);
             checks["first start types once"] = !SystemParameters.ClientAreaAnimation ||
                 traceConsole.Prompt.StartsWith("toku> rest") && traceConsole.Prompt != initialPrompt;
             clockTheme.SelectedIndex = 0; time.Add(TimeSpan.FromMinutes(2)); Tick();
+            MoveHome(w, "devices"); await SettleHome();
+            checks["moving the clock preserves a running break"] = ReferenceEquals(w, panels["clock"]) && Grid.GetColumn(w) == 0 &&
+                rest.Running && rest.Remaining == TimeSpan.FromMinutes(3) && store.Load().Home.Main[0] == "clock";
+            ResetOrder(); await SettleHome();
             checks["remaining time, visual bar and running controls"] = remaining.Text.Contains("03:00") && Math.Abs(timerBar.Value - .4) < .001 && !minuteWheel.IsEnabled && !startRest.IsEnabled;
             clockTheme.SelectedIndex = 1;
             checks["TRACE selection preserves the running timer and growth"] = rest.Running && remaining.Text.Contains("03:00") &&
                 minuteWheel.Value == 5 && journal.Read().Days == 0 && clockRadar!.IsVisible && !room.IsVisible && store.Load().ClockTrace;
             w.UpdateLayout();
-            checks["TRACE console fits the clock"] = traceConsole.IsVisible && traceConsole.ActualWidth > 170 &&
-                traceConsole.ActualHeight >= 25 && traceConsole.TransformToAncestor(w).Transform(new Point()).Y >= 0;
+            checks["TRACE console fits the running clock"] = TraceRowsFit() && traceConsole.ActualWidth > 170;
+            Capture(w, Path.Combine(directory, "clock-trace-running.png"));
             checks["returning to TRACE does not replay an old start"] = !traceConsole.Animating && traceConsole.Prompt == "toku> rest.start 5m";
             Click(traceMotion);
             checks["motion off reveals the full command and actual timer"] = !traceConsole.Animating &&
                 traceConsole.Prompt == "toku> rest.start 5m" && traceConsole.Reply.Contains("LEFT 03:00") &&
                 !store.Load().ClockCodeMotion && remaining.Text.Contains("03:00");
             Click(traceMotion);
-            w.Hide();
+            SetHomeVisible("clock", false);
             checks["hidden clock stops typing"] = !traceConsole.Animating;
-            w.Show(); w.UpdateLayout();
-            clockTheme.SelectedIndex = 0;
-            checks["room has no console or motion control"] = !traceConsole.IsVisible && !traceConsole.Animating && !traceMotion.IsVisible;
+            SetHomeVisible("clock", true); w.UpdateLayout();
+            clockTheme.SelectedIndex = 0; w.UpdateLayout();
+            checks["room restores clock size, date and hides the console"] = !traceConsole.IsVisible &&
+                !traceConsole.Animating && !traceMotion.IsVisible && clock.ActualHeight == roomHeight && clockDate!.IsVisible;
             checks["room can be restored while running"] = rest.Running && room.Source == HackerScenes.Value[0] && !store.Load().ClockTrace;
             Capture(w, Path.Combine(directory, "clock-running.png"));
             Click(resetRest); checks["reset gives no growth"] = !rest.Running && rest.Growth.Days == 0 && journal.Read().Days == 0;
-            Click(startRest); w.Hide(); time.Add(TimeSpan.FromMinutes(5)); Tick(); Tick();
+            Click(startRest); SetHomeVisible("clock", false); time.Add(TimeSpan.FromMinutes(5)); Tick(); Tick();
             checks["hidden clock credits one completion"] = rest.Finished && journal.Read().Days == 1;
-            ShowModule("clock", false); Tick(); w.UpdateLayout();
+            SetHomeVisible("clock", true); Tick(); w.UpdateLayout();
             checks["room changes after first finished break"] = room.Source == HackerScenes.Value[1] && roomLabel.Text.Contains("001");
             Capture(w, Path.Combine(directory, "clock-room.png"));
             clockTheme.SelectedIndex = 1; w.UpdateLayout();
@@ -81,6 +102,7 @@ public sealed partial class ConsoleWindow
             await Task.Delay(1900);
             checks["finished timer returns the earned node and then rests"] = traceConsole.Prompt == "toku> rest.result" &&
                 traceConsole.Reply.Contains("COMPLETE  /  STAGE 02") && !traceConsole.Animating;
+            checks["TRACE completion keeps status clear of the time"] = TraceRowsFit();
             Capture(w, Path.Combine(directory, "clock-trace.png"));
             Click(startRest); Click(resetRest);
             await Task.Delay(1900);
@@ -99,7 +121,7 @@ public sealed partial class ConsoleWindow
             for (int i = 0; i < 9; i++) { boundedHistory.Start(300); boundedHistory.Finish(i, false); }
             checks["history retains the last six attempts"] = boundedHistory.Runs.Select(r=>r.Number).SequenceEqual(Enumerable.Range(4,6));
             // Cross midnight during this second timer. Closing only the clock must not cancel it.
-            Click(startRest); w.Close(); time.Add(TimeSpan.FromMinutes(5)); Tick(); ShowModule("clock", false);
+            Click(startRest); SetHomeVisible("clock", false); time.Add(TimeSpan.FromMinutes(5)); Tick(); SetHomeVisible("clock", true);
             checks["reopened clock retains TRACE"] = clockTheme.SelectedIndex == 1 && clockRadar!.IsVisible && !room.IsVisible && store.Load().ClockTrace;
             checks["closed module continues; date is the scheduled finish day"] = rest.Growth.Days == 2 && journal.Read().LastDay == new DateOnly(2026, 1, 3) && !rest.Running;
             Click(startRest); time.Add(TimeSpan.FromMinutes(5)); Tick();
@@ -163,8 +185,9 @@ public sealed partial class ConsoleWindow
                 cycleJournal.Complete(roundDate, sameRound).RoundIds!.Length == counts + 1;
             cycleTime.Add(TimeSpan.FromDays(1));
             checks["daily round display rolls over"] = cycle.TodayRounds == 0;
-            clockTheme.SelectedIndex = 2; var cycleWindow = modules["clock"]; cycleWindow.UpdateLayout(); Click(startPomo); cycleWindow.UpdateLayout();
+            clockTheme.SelectedIndex = 2; var cycleWindow = panels["clock"]; cycleWindow.UpdateLayout(); Click(startPomo); cycleWindow.UpdateLayout();
             checks["mandala and explicit cycle button work in the clock"] = mandala.IsVisible && !room.IsVisible &&
+                clock.ActualHeight == roomHeight && clockDate!.IsVisible &&
                 !clockRadar!.IsVisible && rest.Focusing && remaining.Text.Contains("集中") && !startPomo.IsEnabled;
             Capture(cycleWindow, Path.Combine(directory, "clock-pomodoro.png")); Click(resetRest);
             checks["stop returns the ordinary timer"] = !rest.Cycling && startRest.IsEnabled && minuteWheel.IsEnabled;

@@ -1,99 +1,75 @@
-using System.Diagnostics.Eventing.Reader;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
-using System.Net.NetworkInformation;
 using System.Net.Sockets;
-using System.Xml;
-using System.Xml.Linq;
 using MaxMind.Db;
 
 namespace TokuControl;
 
-internal record GlobeEvent(long RecordId, DateTimeOffset Time, string Address, string Reason, string Detail);
-internal record GlobeRead(IReadOnlyList<GlobeEvent> Events, string Status, bool Available, bool Partial = false);
+internal record GlobeEvent(long? RecordId, DateTimeOffset Time, string Address, string Reason, string Detail, int? TcpPort = null);
+internal record GlobeRead(IReadOnlyList<GlobeEvent> Events, string Status, bool Available, bool Partial = false, bool NeedsAccess = false);
 internal record GlobeLocation(double Latitude, double Longitude, string Country, string City);
-internal record GlobePeer(string Address, int Count, DateTimeOffset LastSeen, string Reasons, GlobeLocation? Location, IReadOnlyList<GlobeEvent> Events);
+internal record GlobePeer(string Address, int Count, DateTimeOffset LastSeen, string Reasons, GlobeLocation? Location, IReadOnlyList<GlobeEvent> Events)
+{
+    internal bool IsConnection => Events.Count > 0 && Events[0].TcpPort.HasValue;
+}
 
 // Observe only existing Windows audit records. No audit policy changes,
 // connection attempts, traffic capture, firewall rules, or privilege elevation.
 internal static class GlobeEvidence
 {
-    internal const int Limit = 1000;
-    public static GlobeRead Read(CancellationToken cancellation)
+    internal const int Limit = GlobeAudit.Limit;
+    public static GlobeRead Read(CancellationToken token) => ReadAsync(token).GetAwaiter().GetResult();
+
+    internal static async Task<GlobeRead> ReadAsync(CancellationToken token)
     {
-        var events = new List<GlobeEvent>(); bool partial = false;
-        try
+        var result = await Task.Run(() => GlobeAudit.Read(token), token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        bool helper = result.Status == GlobeAudit.State.Denied && GlobeReaderClient.Inspect() == LocalReaderTransport.Installation.Ready;
+        if (helper)
         {
-            const string query = "*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4625 or EventID=5157) and TimeCreated[timediff(@SystemTime) <= 86400000]]]";
-            using var reader = new EventLogReader(new EventLogQuery("Security", PathType.LogName, query) { ReverseDirection = true });
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation); timeout.CancelAfter(TimeSpan.FromSeconds(12));
-            using var registration = timeout.Token.Register(() => { try { reader.CancelReading(); } catch (EventLogException) { } });
-            var local = NetworkInterface.GetAllNetworkInterfaces().SelectMany(a => a.GetIPProperties().UnicastAddresses).Select(a => a.Address.ToString()).ToHashSet();
-            int seen = 0;
-            while (true)
+            try { result = await GlobeReaderClient.ReadAsync(token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or OperationCanceledException or
+                TimeoutException or Win32Exception or FormatException or InvalidDataException or System.Security.SecurityException)
             {
-                timeout.Token.ThrowIfCancellationRequested();
-                using var record = reader.ReadEvent(TimeSpan.FromSeconds(2));
-                if (record == null) break;
-                if (++seen > Limit) { partial = true; break; }
-                try
-                {
-                    var item = Parse(record.ToXml(), local);
-                    if (item != null && !local.Contains(item.Address)) events.Add(item);
-                }
-                catch (Exception ex) when (ex is XmlException or FormatException or InvalidDataException) { partial = true; }
+                return new([], UiLang.T("専用リーダーに接続できません。もう一度「記録を読む」を押してください。",
+                    "Could not reach the reader. Select Read log to retry."), false);
             }
-            return new(events, partial ? UiLang.T("直近24時間 / 上限・読取不能部分あり", "Last 24h / limits reached or unreadable entries") : UiLang.T("直近24時間 / 取得時点の記録", "Last 24h / snapshot"), true, partial);
         }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
-        catch (OperationCanceledException) { return new(events, UiLang.T("取得時間の上限 / 一部のみ", "Time limit / partial results"), true, true); }
-        catch (UnauthorizedAccessException) { return new([], UiLang.T("Securityログの読取権限がありません。管理者として起動すると取得できる場合があります。", "No permission to read the Security log. Running as administrator may allow access."), false); }
-        catch (Exception ex) when (ex is EventLogException or NetworkInformationException)
-        { return new(events, UiLang.T("ログを取得できません / ", "Could not read the log / ") + ex.GetType().Name, events.Count > 0, true); }
+        return Describe(result, helper);
     }
-    internal static GlobeEvent? Parse(string xml, IReadOnlySet<string>? localAddresses = null)
+
+    internal static GlobeRead Describe(GlobeAudit.Result result, bool helper)
     {
-        if (xml.Length > 131072) throw new InvalidDataException("Event too large");
-        using var input = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 131072 });
-        var doc = XDocument.Load(input); XNamespace ns = "http://schemas.microsoft.com/win/2004/08/events/event";
-        var system = doc.Root?.Element(ns + "System");
-        if ((string?)system?.Element(ns + "Provider")?.Attribute("Name") != "Microsoft-Windows-Security-Auditing") return null;
-        if (!int.TryParse((string?)system?.Element(ns + "EventID"), out int id)) return null;
-        var fields = doc.Root?.Element(ns + "EventData")?.Elements(ns + "Data")
-            .GroupBy(e => (string?)e.Attribute("Name") ?? "").ToDictionary(g => g.Key, g => g.First().Value) ?? new();
-        string Get(string name) => fields.GetValueOrDefault(name, "");
-        string address, reason, detail;
-        if (id == 4625 && Get("LogonType") is "3" or "8" or "10")
+        string source = helper ? UiLang.T("専用リーダー", "Reader") : "Windows";
+        return result.Status switch
         {
-            address = Get("IpAddress"); reason = UiLang.T("ログオン失敗 (4625)", "Failed logon (4625)");
-            detail = "Logon type " + Get("LogonType") + " / Status " + Get("Status") + " / Substatus " + Get("SubStatus");
-        }
-        else if (id == 5157 && Get("Direction") == "%%14592")
-        {
-            address = Get("SourceAddress"); reason = UiLang.T("受信接続を遮断 (5157)", "Inbound connection blocked (5157)");
-            string remotePort = Get("SourcePort"), localPort = Get("DestPort");
-            if (localAddresses != null)
+            GlobeAudit.State.Denied => new([], helper
+                ? UiLang.T("専用リーダーにアクセス権がありません。Windowsのログポリシーを確認してください。",
+                    "Reader access denied. Check Windows log policy.")
+                : UiLang.T("読取権限がありません。「初回設定」で専用リーダーを有効にできます。",
+                    "Access denied. Use Set up reader to enable access."), false, NeedsAccess: !helper),
+            GlobeAudit.State.Failed => new([], UiLang.T("Securityログを読み取れません。", "Security log unavailable."), false),
+            _ => new(result.Rows.Select(ConvertRow).ToArray(), source + "  /  " + (result.Status switch
             {
-                string Canonical(string text) => IPAddress.TryParse(text, out var value) ? (value.IsIPv4MappedToIPv6 ? value.MapToIPv4() : value).ToString() : "";
-                bool sourceLocal = localAddresses.Contains(Canonical(address)), destinationLocal = localAddresses.Contains(Canonical(Get("DestAddress")));
-                // Establish the peer from the endpoint actually assigned to this
-                // PC. Do not guess or plot our own address as an attacker.
-                if (sourceLocal == destinationLocal) return null;
-                if (sourceLocal) { address = Get("DestAddress"); remotePort = Get("DestPort"); localPort = Get("SourcePort"); }
-            }
-            detail = "Remote port " + remotePort + " → Local port " + localPort + " / Protocol " + Get("Protocol");
-        }
-        else return null;
-        if (!IPAddress.TryParse(address, out var ip)) return null;
-        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
-        if (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any)) return null;
-        if (!DateTimeOffset.TryParse((string?)system?.Element(ns + "TimeCreated")?.Attribute("SystemTime"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)) return null;
-        if (!long.TryParse((string?)system?.Element(ns + "EventRecordID"), out long record)) return null;
-        return new(record, time, ip.ToString(), reason, detail);
+                GlobeAudit.State.Complete => UiLang.T("直近24時間", "Last 24 hours"),
+                GlobeAudit.State.TimedOut => UiLang.T("時間切れ・一部のみ", "Time limit · partial"),
+                _ => UiLang.T("件数上限・読取不能部分あり", "Limit reached or some records unreadable")
+            }), true, result.Status != GlobeAudit.State.Complete)
+        };
     }
+
+    static GlobeEvent ConvertRow(GlobeAudit.Row row) => new(row.Id, row.Time, row.Address, row.Kind == 4625
+        ? UiLang.T("ログオン失敗 (4625)", "Failed logon (4625)")
+        : UiLang.T("受信接続を遮断 (5157)", "Inbound connection blocked (5157)"), row.Detail);
+
+    internal static GlobeEvent? Parse(string xml, ISet<string>? localAddresses = null) =>
+        GlobeAudit.Parse(xml, localAddresses) is { } row ? ConvertRow(row) : null;
+
     internal static bool PublicAddress(string address)
     {
         if (!IPAddress.TryParse(address, out var ip)) return false;
@@ -107,22 +83,43 @@ internal static class GlobeEvidence
                 && !(b[0] == 203 && b[1] == 0 && b[2] == 113);
         return (b[0] & 0xe0) == 0x20 && !(b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0d && b[3] == 0xb8);
     }
-    internal static IReadOnlyList<GlobePeer> Group(IEnumerable<GlobeEvent> events, Func<string, GlobeLocation?> locate) => events
-        .DistinctBy(e => e.RecordId).GroupBy(e => e.Address).Select(g => new GlobePeer(g.Key, g.Count(), g.Max(e => e.Time),
+    internal static IReadOnlyList<GlobePeer> Group(IEnumerable<GlobeEvent> events, Func<string, GlobeLocation?> locate)
+    {
+        var seen = new HashSet<long>();
+        return events.Where(e => e.RecordId is not long id || seen.Add(id)).GroupBy(e => e.Address).Select(g => new GlobePeer(g.Key, g.Count(), g.Max(e => e.Time),
             string.Join(" / ", g.Select(e => e.Reason).Distinct()), PublicAddress(g.Key) ? locate(g.Key) : null,
-            g.OrderByDescending(e => e.Time).ToArray())).OrderByDescending(p => p.Count).ThenByDescending(p => p.LastSeen).ToArray();
+            g.OrderByDescending(e => e.Time).ToArray())).OrderByDescending(p => p.Count).ThenByDescending(p => p.LastSeen).ThenBy(p => p.Address, StringComparer.Ordinal).ToArray();
+    }
 }
 
 // The only online operation downloads a public database. Observed addresses
 // are looked up locally and never placed into a URL or request body.
+internal enum GeoStatus { Unchecked, Missing, Ready, Invalid }
+internal sealed record GlobeLocations(IReadOnlyList<GlobePeer> Peers, GeoStatus Status, DateTime? Build = null);
 internal sealed class GlobeGeoStore(string directory)
 {
     public string FilePath => Path.Combine(directory, "geo", "dbip-city-lite.mmdb");
     public bool Exists => File.Exists(FilePath);
-    public IReadOnlyList<GlobePeer> Locate(IEnumerable<GlobeEvent> events)
+    public GlobeLocations Locate(IReadOnlyList<GlobeEvent> events)
     {
-        using var reader = Exists ? new Reader(FilePath) : null;
-        return GlobeEvidence.Group(events, ip => reader == null ? null : Lookup(reader, ip));
+        try
+        {
+            using var reader = new Reader(FilePath);
+            Validate(reader);
+            return new(GlobeEvidence.Group(events, address => Lookup(reader, address)), GeoStatus.Ready, reader.Metadata.BuildDate);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        { return new(GlobeEvidence.Group(events, _ => null), GeoStatus.Missing); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or
+            InvalidDataException or MaxMind.Db.InvalidDatabaseException or FormatException or OverflowException or
+            InvalidCastException or ArgumentException or IndexOutOfRangeException)
+        { return new(GlobeEvidence.Group(events, _ => null), GeoStatus.Invalid); }
+    }
+
+    static void Validate(Reader reader)
+    {
+        if (!reader.Metadata.DatabaseType.StartsWith("DBIP-City-Lite", StringComparison.OrdinalIgnoreCase) ||
+            Lookup(reader, "1.1.1.1") == null) throw new InvalidDataException("Unexpected database or missing coordinates");
     }
     internal static GlobeLocation? Lookup(Reader reader, string address)
     {
@@ -168,11 +165,7 @@ internal sealed class GlobeGeoStore(string directory)
             using (var input = new GZipStream(File.OpenRead(compressed), CompressionMode.Decompress))
             using (var output = new FileStream(fresh, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
                 await CopyBounded(input, output, 200 * 1024 * 1024, 0, null, timeout.Token);
-            using (var check = new Reader(fresh))
-            {
-                if (!check.Metadata.DatabaseType.StartsWith("DBIP-City-Lite", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Unexpected database");
-                _ = Lookup(check, "1.1.1.1");
-            }
+            using (var check = new Reader(fresh)) Validate(check);
             timeout.Token.ThrowIfCancellationRequested();
             File.Move(fresh, FilePath, true); progress?.Report(100);
         }

@@ -1,8 +1,6 @@
 // Copyright (c) 2026 Tokumaru Labs. GPL-3.0-only; see LICENSE and LICENSE-NET-EXCEPTION.
 using System.IO;
 using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 
 namespace TokuControl;
 
@@ -17,8 +15,8 @@ public sealed partial class ConsoleWindow
             if (!preview) throw new InvalidOperationException("Gallery capture requires preview mode.");
             await RefreshSystemInfoAsync();
             slowTimer.Stop(); audioTimer.Stop(); peakTimer.Stop(); crtSaveTimer.Stop();
+            SelectSection("local");
             Directory.CreateDirectory(directory);
-            Arrange(true);
             // Await any already queued layout work before replacing the displayed values.
             await Task.Delay(300);
             const ulong gib = 1073741824;
@@ -36,6 +34,8 @@ public sealed partial class ConsoleWindow
             if (clockDate != null) clockDate.Text = "2026.10.21  WED";
             SetAudioUi(audio.SetVolume(.62f));
             leftPeak.Level = .68; rightPeak.Level = .54;
+            rightPeakRow!.Visibility = Visibility.Visible;
+            peakStatus.Text = "L / R   ·   DEMO";
             for (int i = 0; i < 90; i++)
             {
                 UpdateMetric(cpuValue, cpuGraph, 24 + 12 * Math.Sin(i / 6d));
@@ -44,11 +44,12 @@ public sealed partial class ConsoleWindow
             }
             logs.Clear();
             Log("DEMO", "illustrative system data / simulated audio");
-            Log("READY", "clock / meter / CRT settings");
-            SelectSection("local");
+            Log("READY", "clock / integrated output meter / CRT settings");
             Footer.Text = "DEMO DATA / PREVIEW                   TOKUMARU LABS";
             await Task.Delay(250);
-            CaptureGroup(Path.Combine(directory, "overview.png"));
+            if (!topTime.Text.Contains("DEMO") || diskValue.Text != 37.5.ToString("0") + "%")
+                throw new InvalidOperationException("Expected demo metrics before capture");
+            Capture(this, Path.Combine(directory, "overview.png"));
             SelectSection("system");
             Footer.Text = "DEMO DATA / PREVIEW                   TOKUMARU LABS";
             await Task.Delay(250);
@@ -65,23 +66,5 @@ public sealed partial class ConsoleWindow
             if (Environment.ExitCode != 0) Application.Current.Shutdown(Environment.ExitCode);
             else Close();
         }
-    }
-
-    void CaptureGroup(string path)
-    {
-        Window[] windows = [this, .. modules.Values.Where(w => w.IsVisible)];
-        foreach (var w in windows) w.UpdateLayout();
-        double left = windows.Min(w => w.Left), top = windows.Min(w => w.Top);
-        double width = windows.Max(w => w.Left + w.ActualWidth) - left;
-        double height = windows.Max(w => w.Top + w.ActualHeight) - top;
-        var drawing = new DrawingVisual();
-        using (var context = drawing.RenderOpen())
-            foreach (var w in windows)
-                context.DrawRectangle(new VisualBrush((Visual)w.Content), null,
-                    new Rect(w.Left - left, w.Top - top, w.ActualWidth, w.ActualHeight));
-        var image = new RenderTargetBitmap((int)Math.Ceiling(width), (int)Math.Ceiling(height), 96, 96, PixelFormats.Pbgra32);
-        image.Render(drawing);
-        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));
-        using var file = File.Create(path); encoder.Save(file);
     }
 }

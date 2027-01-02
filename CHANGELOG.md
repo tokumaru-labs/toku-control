@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0 - 2027-01-02
+
+- **BYTE CITY LIVE** follows files added, removed, moved, renamed or resized under the selected local folder. The city, folder map, list and radar update together. Pause and resume with LIVE. Closing DISK DECK or switching to the demo stops monitoring.
+- File types shape each district. Watch homes and businesses grow or shrink with file counts and sizes in the riverside, harbor and night views. Replay growth from an empty landscape at any time.
+- Arrange the clock, CRT settings and other panels on one home screen. Drag headers to reorder them or use the arrows in Edit Home. The Audio panel includes left and right meters. The TRACE clock has more space for its status text.
+- Switch Globe between current TCP connections and recorded inbound blocks and logon failures. A separate optional reader lets the app read the filtered events after initial administrator approval.
+- Show supported GPU sensors and CPU package power without an extra app. Optional CPU temperature uses a bundled on-demand reader and driver, with administrator approval for setup and removal.
+
 ## 0.9.0 - 2026-12-30
 
 - Drag across FILE DECK rows or upward from the space below the list to select multiple files. Use the bottom buttons or press F5 to copy or F6 to move within a drive.

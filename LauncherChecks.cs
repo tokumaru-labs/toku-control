@@ -66,7 +66,7 @@ public sealed partial class ConsoleWindow
         launcher = new QuickLauncher(requests.Add);
         try
         {
-            var all = Descendants<Button>(panels["launcher"]).ToArray();
+            var all = Descendants<Button>(panels["launcher"].Layout).ToArray();
             var files = all.Single(b => (string)b.Content == "FILE DECK");
             var disk = all.Single(b => (string)b.Content == "DISK DECK");
             if (files.ContextMenu != null || !files.IsEnabled || disk.ContextMenu != null || !disk.IsEnabled) return false;
